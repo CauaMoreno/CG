@@ -330,18 +330,46 @@ export function createCastle(
     rotY = 0,
     mat = materialMuralha,
     addAmeias = true,
+    slits = [],
   ) {
-    const wallMesh = csgOperand(
+    const base = csgOperand(
       new THREE.BoxGeometry(wallW, wallH, thickness),
       posX,
       wallH / 2,
       posZ,
     );
-    const wallCSG = CSG.fromMesh(wallMesh).subtract(
+
+    let wallCSG = CSG.fromMesh(base).subtract(
       semicircularArch(doorW, doorH, thickness, posX, posZ),
     );
 
-    const wall = CSG.toMesh(wallCSG, wallMesh.matrix, mat);
+    for (const { altura, posicoes } of slits) {
+      for (const pos of posicoes) {
+        // pos e altura são frações (0..1) da PAREDE, não da porta
+        const x = posX + (pos - 0.5) * wallW;
+        const y = wallH * altura;
+
+        // evita cortar dentro do vão do portal (seria inútil)
+        const dentroDoPortal =
+          Math.abs(x - posX) < doorW / 2 + SLIT.W && y < doorH;
+        if (dentroDoPortal) continue;
+
+        const cutter = slitCutter(
+          SLIT.W,
+          SLIT.H,
+          thickness * 3,
+          x,
+          y,
+          posZ,
+          0,
+          0,
+        );
+        cutter.updateMatrix(); // garante que a matriz está aplicada antes do CSG
+        wallCSG = wallCSG.subtract(CSG.fromMesh(cutter));
+      }
+    }
+
+    const wall = CSG.toMesh(wallCSG, base.matrix, mat);
     wall.rotateY(toRad(rotY));
     castle.addWall(wall);
 
@@ -970,7 +998,7 @@ export function createCastle(
 
   // Duas passagens em arco com portão duplo
   const gateDoorway = (width, z) => {
-    createWallWithPortal(width, T, towerHeight, 5, 8, 0, z, 0, materialTorre);
+    createWallWithPortal(width, T, towerHeight, 5, 8, 0, z, 0, materialTorre, true, [{ altura: 0.8, posicoes: [0.5] }, { altura: 0.5, posicoes: [0.5] }]);
     createDoubleDoor(5, 8, 0.3, 0, z, 0, materialMadeira);
   };
   gateDoorway(G, gateZ + G / 3);

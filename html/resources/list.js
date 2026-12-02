@@ -27,7 +27,8 @@ var list = {
 			"Lights & Shadows":  {
 				"Types of lights": "html/lightingTypesInfo",
 				"Spotlight in Details": "html/lightingSpotlightDetailsInfo",				
-				"Light following object": "html/lightFollowObjInfo",            
+				"Light following object": "html/lightFollowObjInfo",  
+				"Hemisphere Light": "html/lightingHemisphereInfo",            
 				"Shadow Map Types":"html/shadowMapTypesInfo",			
 				"Shadow Map Viewer":"html/shadowMapViewerInfo",
 				"Shadow Update":"html/shadowUpdateInfo",				
@@ -39,6 +40,7 @@ var list = {
 				"Lathe": "html/geometriesLatheInfo",
 				"Convex": "html/geometriesConvexInfo",
             "CSG": "html/geometryCSGInfo",
+            "RMD": "html/geometryRMDInfo",            
 				"Loading External Files": "html/geometriesExternalObjectsInfo",
 			},			
 			"Textures":  {
@@ -61,7 +63,16 @@ var list = {
 			"Textures - Extras":  {
 				"Transition": "html/textureExtraTransitionInfo",            
             "Traversing": "html/textureExtraTraversingInfo",            
-			},         
+			},
+			"Shaders":  {
+				"Info": "html/shadersInfoInfo",                                    
+				"Basic": "html/shadersBasicInfo",	                        
+				"Phong": "html/shadersPhongInfo",            
+				"Mountain": "html/shadersMountainInfo",	            
+            "Fire": "html/shadersFireInfo",	
+            "Water": "html/shadersWaterInfo",						            
+            "Wavy Object": "html/shadersObjetoOnduladoInfo",	            
+			},		          
 			"Realism":  {
             "Ray Tracing  (GLSL)": "html/rayTracingGLSLExampleInfo",
 				"Path Tracing (GLSL)": "html/pathTracingExampleInfo",            
@@ -108,10 +119,6 @@ var list = {
 				"Fly Controls":"html/exampleFlyControlInfo",		
 				"Joystick Elements":"html/exampleJoystickInfo",						
 			},
-			"Shaders":  {
-				"Water": "html/exampleShaderWaterInfo",				
-				"Fire": "html/exampleShaderFireInfo",				            
-			},			
 			"Auxiliary":  {
 				"Loading Screen": "html/exampleLoadingScreenInfo",
 				"Loading Screen with button": "html/exampleLoadingScreenWithButtonInfo",				

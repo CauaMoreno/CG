@@ -1,10 +1,23 @@
 import * as THREE from "three";
 import { GLSL3 } from "three";
-import { loadShaders } from "../../../util/utilShaders/utilShaders.js"; // ajuste o caminho
-
 const SHADER_DIR = new URL("./", import.meta.url).href;
 
-export async function createWater(scene, { y = -0.3, size = 500, segments = 250 } = {}) {
+async function loadShaders(dir, vertName, fragName) {
+  const [vertexShader, fragmentShader] = await Promise.all(
+    [vertName, fragName].map(async (name) => {
+      const res = await fetch(dir + name);
+      if (!res.ok)
+        throw new Error(`Falha ao carregar ${dir + name} (${res.status})`);
+      return res.text();
+    }),
+  );
+  return { vertexShader, fragmentShader };
+}
+
+export async function createWater(
+  scene,
+  { y = -0.3, size = 500, segments = 250 } = {},
+) {
   const { vertexShader, fragmentShader } = await loadShaders(
     SHADER_DIR,
     "water.vert",
@@ -45,9 +58,10 @@ export async function createWater(scene, { y = -0.3, size = 500, segments = 250 
     },
 
     // chamado pelo ShaderSystem quando a luz muda (dia/noite)
-    setLight(direction, color) {
+    setLight(direction, color, ambient) {
       material.uniforms.uLightDir.value.copy(direction).normalize();
       material.uniforms.uLightColor.value.set(color);
+      if (ambient !== undefined) material.uniforms.uAmbient.value = ambient;
     },
 
     dispose() {

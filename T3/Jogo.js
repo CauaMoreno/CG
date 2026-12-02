@@ -12,6 +12,7 @@ import { animateDoors, fadeOut, updateFades } from "./Animations.js";
 import { ShootingSystem } from "./ShootingSystem.js";
 import { LightingSystem } from "./LightingSystem.js";
 import { EnemySystem } from "./EnemySystem.js";
+import { ShaderSystem } from "./ShaderSystem.js";
 
 let scene, renderer, material;
 let mode = 1;
@@ -56,8 +57,12 @@ orbitControls.enabled = false; // Desativado por padrão no modo 1
 camera = camera1;
 controls = pointerControls;
 
-const collisionSystem = new CollisionSystem(camera1, scene);
+const collisionSystem = new CollisionSystem(camera1, scene, shaderSystem);
 collisionSystem.debug = true;
+
+const shaderSystem = new ShaderSystem(scene);
+await shaderSystem.init();
+
 
 // Só trava o ponteiro se o modo atual for o de primeira pessoa (Modo 1)
 renderer.domElement.addEventListener("click", function () {
@@ -225,7 +230,7 @@ const clock = new THREE.Clock();
 function render() {
   requestAnimationFrame(render);
   const delta =  Math.min(clock.getDelta(), 1 / 30);
-
+  shaderSystem.update();
   if (mode === 1) {
     moveAnimate(delta);
     animateDoors(castle.doors, camera.position, delta);

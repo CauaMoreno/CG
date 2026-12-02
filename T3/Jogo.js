@@ -57,12 +57,8 @@ orbitControls.enabled = false; // Desativado por padrão no modo 1
 camera = camera1;
 controls = pointerControls;
 
-const collisionSystem = new CollisionSystem(camera1, scene, shaderSystem);
+const collisionSystem = new CollisionSystem(camera1, scene);
 collisionSystem.debug = true;
-
-const shaderSystem = new ShaderSystem(scene);
-await shaderSystem.init();
-
 
 // Só trava o ponteiro se o modo atual for o de primeira pessoa (Modo 1)
 renderer.domElement.addEventListener("click", function () {
@@ -191,17 +187,20 @@ window.addEventListener(
   false
 );
 
-const ground = createGround(scene);
+
+
+const shaderSystem = new ShaderSystem(scene);
+await shaderSystem.init();
+
+const ground = await createGround(scene, shaderSystem);
 const castle = createCastle(scene, new THREE.Vector3(0, 1, 0));
 const structures = [castle];
 
 collisionSystem.prepare(structures, ground);
 
 const enemySystem = new EnemySystem(scene, camera1);
-
 const shootingSystem = new ShootingSystem(scene, camera1, castle, enemySystem);
-const lightingSystem = new LightingSystem(scene, castle, shootingSystem);
-
+const lightingSystem = new LightingSystem(scene, castle, shootingSystem, shaderSystem);
 castle.group.updateMatrixWorld(true);
 const toWorld = (v) => castle.group.localToWorld(v.clone()); // vale mesmo se o castelo for movido/girado
 

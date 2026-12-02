@@ -1,6 +1,4 @@
 import * as THREE from "three";
-import { createWater } from "./assets/shaders/water/water.js";
-
 export class ShaderSystem {
   constructor(scene) {
     this.scene = scene;
@@ -9,32 +7,43 @@ export class ShaderSystem {
     this.light = null; // última luz recebida
   }
 
+  // Registra um efeito. Se já existir um com o mesmo nome, o antigo é descartado.
   add(effect) {
+    if (!effect?.name) throw new Error("ShaderSystem.add: o efeito precisa de um 'name'");
+
+    this.remove(effect.name);
     this.effects.set(effect.name, effect);
-    if (this.light) effect.setLight?.(...this.light); // aplica a luz que já estava ativa
+
+    // aplica a luz que já estava ativa (o efeito pode ser criado depois dela)
+    if (this.light) effect.setLight?.(...this.light);
+
     return effect;
-  }
-
-  // repassa a luz atual para os efeitos que usam luz
-  setLight(direction, color, ambient) {
-    this.light = [direction.clone(), color.clone(), ambient];
-    for (const effect of this.effects.values())
-      effect.setLight?.(direction, color, ambient);
-  }
-
-  // carrega os shaders (assíncrono); chame uma vez antes do loop
-  async init() {
-    this.add(await createWater(this.scene));
   }
 
   get(name) {
     return this.effects.get(name);
   }
 
-  // chamar a cada frame
+  remove(name) {
+    const effect = this.effects.get(name);
+    if (!effect) return;
+    effect.dispose?.();
+    this.effects.delete(name);
+  }
+
+  // Chamar a cada frame, uma vez só
   update() {
-    const t = this.clock.getElapsedTime();
-    for (const effect of this.effects.values()) effect.update(t);
+    const delta = this.clock.getDelta();
+    const elapsed = this.clock.elapsedTime;
+    for (const effect of this.effects.values()) effect.update?.(elapsed, delta);
+  }
+
+  // Repassa a luz atual para os efeitos que a usam
+  setLight(direction, color, ambient) {
+    this.light = [direction.clone(), color.clone(), ambient];
+    for (const effect of this.effects.values()) {
+      effect.setLight?.(direction, color, ambient);
+    }
   }
 
   dispose() {

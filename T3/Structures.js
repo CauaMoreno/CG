@@ -1,6 +1,7 @@
 import { Vector4 } from "../build/three.core.js";
 import { CSG } from "../libs/other/CSGMesh.js";
 import * as THREE from "three";
+import { createWater } from "./assets/shaders/water/waterEffect.js";
 
 // ============================================================
 // MATERIAIS
@@ -12,7 +13,6 @@ import * as THREE from "three";
   const materialAltar = new THREE.MeshLambertMaterial({ color: "darkred" });
   const materialGrama = new THREE.MeshLambertMaterial({ color: "green" });
   const materialAreia = new THREE.MeshLambertMaterial({ color: "khaki" });
-  const materialAgua = new THREE.MeshLambertMaterial({ color: "lightblue" });
   const materialInvisivel = new THREE.MeshBasicMaterial({ visible: false });
 
 // ============================================================
@@ -1371,16 +1371,15 @@ export function createCastle(
 // CHÃO
 // ============================================================
 
-export function createGround(scene) {
-  // Chão 500x500 (y de -0.5 a 0) com um furo circular de raio 5 na origem
-  const groundBase = csgOperand(new THREE.BoxGeometry(500, 0.5, 500), 0, -0.25, 0);
-  const hole = csgOperand(new THREE.CylinderGeometry(5, 5, 2, 32), 0, -0.25, 0);
+export async function createGround(scene, shaderSystem) {
+  const water = await createWater(scene);
+  shaderSystem.add(water);
 
-  const ground = CSG.toMesh(
-    CSG.fromMesh(groundBase).subtract(CSG.fromMesh(hole)),
-    groundBase.matrix,
-    materialAgua,
+  const ground = new THREE.Mesh(
+    new THREE.BoxGeometry(500, 0.5, 500),
+    materialInvisivel,
   );
+  ground.position.y = -0.25;
   scene.add(ground);
 
   return ground;

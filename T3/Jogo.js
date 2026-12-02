@@ -190,8 +190,6 @@ window.addEventListener(
 
 
 const shaderSystem = new ShaderSystem(scene);
-await shaderSystem.init();
-
 const ground = await createGround(scene, shaderSystem);
 const castle = createCastle(scene, new THREE.Vector3(0, 1, 0));
 const structures = [castle];

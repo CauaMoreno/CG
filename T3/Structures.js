@@ -2,6 +2,7 @@ import { Vector4 } from "../build/three.core.js";
 import { CSG } from "../libs/other/CSGMesh.js";
 import * as THREE from "three";
 import { createWater } from "./assets/shaders/water/waterEffect.js";
+import { createFire } from "./assets/shaders/fire/fireEffect.js";
 
 // ============================================================
 // MATERIAIS
@@ -1360,6 +1361,9 @@ export function createCastle(
   wall.position.set(-2.5, -0.1, -castleDepth);
   castle.addWall(wall);
 
+  castle.dimensions = { halfW, halfD, wallThickness, wallHeight };
+
+
   return castle;
 }
 
@@ -1383,4 +1387,117 @@ export async function createGround(scene, shaderSystem) {
   scene.add(ground);
 
   return ground;
+}
+
+export async function createTorch(
+  scene,
+  shaderSystem,
+  {
+    name = "torch",
+    position = new THREE.Vector3(),
+    rotationY = 0,
+    fireSize = new THREE.Vector3(1.6, 3.2, 1.6),
+    light = true,
+    lightIntensity = 20,
+  } = {},
+) {
+  const torch = new THREE.Group();
+  torch.position.copy(position);
+  torch.rotation.y = rotationY;
+
+  const tilt = toRad(20); // inclinação do cabo, afastando o topo da parede
+  const dir = new THREE.Vector3(0, Math.cos(tilt), Math.sin(tilt));
+  const handleLen = 2;
+  const handleBase = new THREE.Vector3(0, 0, 0.2);
+
+  const addPart = (geometry, material, center, rotX = 0) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.copy(center);
+    mesh.rotation.x = rotX;
+    mesh.castShadow = true;
+    torch.add(mesh);
+  };
+
+  // Placa fixada na parede
+  addPart(
+    new THREE.BoxGeometry(0.8, 0.8, 0.2),
+    materialTorre,
+    new THREE.Vector3(0, 0, 0.1),
+  );
+
+  // Cabo
+  addPart(
+    new THREE.CylinderGeometry(0.12, 0.16, handleLen, 8),
+    materialMadeira,
+    handleBase.clone().addScaledVector(dir, handleLen / 2),
+    tilt,
+  );
+
+  // Copa onde o fogo nasce
+  addPart(
+    new THREE.CylinderGeometry(0.4, 0.22, 0.5, 12),
+    materialTorre,
+    handleBase.clone().addScaledVector(dir, handleLen + 0.2),
+    tilt,
+  );
+
+  // Topo da copa = base da chama
+  const flameBase = handleBase.clone().addScaledVector(dir, handleLen + 0.45);
+
+  scene.add(torch);
+  torch.updateMatrixWorld(true);
+
+  // Fogo: filho da tocha, então acompanha posição e rotação
+  const fire = await createFire(scene, {
+    name,
+    parent: torch,
+    position: flameBase,
+    size: fireSize,
+  });
+  shaderSystem.add(fire);
+
+  // Luz alaranjada com leve tremulação (opcional)
+  if (light) {
+    const flameLight = new THREE.PointLight(0xff7a1a, lightIntensity, 30, 2);
+    flameLight.position
+      .copy(flameBase)
+      .add(new THREE.Vector3(0, fireSize.y * 0.4, 0));
+    torch.add(flameLight);
+
+    const phase = Math.random() * 100;
+    shaderSystem.add({
+      name: `${name}-light`,
+      update(t) {
+        flameLight.intensity =
+          lightIntensity *
+          (0.85 + 0.15 * Math.sin(t * 12 + phase) * Math.sin(t * 5.3 + phase));
+      },
+      dispose() {
+        torch.remove(flameLight);
+        flameLight.dispose?.();
+      },
+    });
+  }
+
+  return torch;
+}
+
+// Duas tochas na face externa da muralha norte, uma de cada lado do portão
+export async function createCastleTorches(castle, shaderSystem) {
+  const { halfD, wallThickness } = castle.dimensions;
+  castle.group.updateMatrixWorld(true); // garante a matriz do castelo antes de converter
+
+  const faceZ = -halfD - wallThickness / 2; // face externa da muralha norte
+  const y = 7;
+
+  const spots = [-17, 17]; // x local de cada tocha
+  for (let i = 0; i < spots.length; i++) {
+    const world = castle.group.localToWorld(new THREE.Vector3(spots[i], y, faceZ));
+
+    await createTorch(castle.scene, shaderSystem, {
+      name: `torch-${i}`,
+      position: world,
+      rotationY: castle.group.rotation.y + Math.PI, // aponta para fora (-Z)
+    });
+  }
 }

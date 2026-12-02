@@ -6,7 +6,7 @@ import {
   setDefaultMaterial,
   onWindowResize,
 } from "../libs/util/util.js";
-import { createGround, createCastle } from "./Structures.js";
+import { createGround, createCastle, createCastleTorches } from "./Structures.js";
 import { CollisionSystem } from "./CollisionSystem.js";
 import { animateDoors, fadeOut, updateFades } from "./Animations.js";
 import { ShootingSystem } from "./ShootingSystem.js";
@@ -193,7 +193,7 @@ const shaderSystem = new ShaderSystem(scene);
 const ground = await createGround(scene, shaderSystem);
 const castle = createCastle(scene, new THREE.Vector3(0, 1, 0));
 const structures = [castle];
-
+await createCastleTorches(castle, shaderSystem);
 collisionSystem.prepare(structures, ground);
 
 const enemySystem = new EnemySystem(scene, camera1);

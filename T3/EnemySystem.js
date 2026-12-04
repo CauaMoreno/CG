@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "../build/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "../build/jsm/utils/SkeletonUtils.js";
+import { Capsule } from "../build/jsm/math/Capsule.js";
 
 export class EnemySystem {
   constructor(scene, camera, spawnPoints = null) {
@@ -148,6 +149,10 @@ export class EnemySystem {
     }
   }
 
+  setWorldOctree(worldOctree) {
+    this.worldOctree = worldOctree;
+  }
+
   getRandomMovementTarget(enemy) {
     // Escolhe um ponto aleatório dentro de um círculo
     const angle = Math.random() * Math.PI * 2;
@@ -212,10 +217,81 @@ export class EnemySystem {
         distance
       );
 
-      enemy.group.position.x += direction.x * movement;
-      enemy.group.position.z += direction.z * movement;
+      const movementVector = new THREE.Vector3(
+        direction.x * movement,
+        0,
+        direction.z * movement
+      );
+
+      this.moveEnemyWithCollision(enemy, movementVector);
     }
   }
+
+  moveEnemyWithCollision(enemy, movement) {
+    if (!this.worldOctree) {
+      enemy.group.position.add(movement);
+      return;
+    }
+
+    const capsule = enemy.collisionCapsule;
+
+    const originalPosition = enemy.group.position.clone();
+
+    // Atualiza a cápsula para a posição atual do inimigo
+    const updateCapsule = () => {
+      capsule.start.set(
+        enemy.group.position.x,
+        enemy.group.position.y + enemy.collisionRadius,
+        enemy.group.position.z
+      );
+
+      capsule.end.set(
+        enemy.group.position.x,
+        enemy.group.position.y +
+        enemy.collisionHeight -
+        enemy.collisionRadius,
+        enemy.group.position.z
+      );
+    };
+
+    // Tenta movimentar em um eixo
+    const tryMove = (offset) => {
+      enemy.group.position.add(offset);
+      updateCapsule();
+
+      const result = this.worldOctree.capsuleIntersect(capsule);
+
+      if (result) {
+        // Desfaz o movimento caso exista colisão
+        enemy.group.position.sub(offset);
+        updateCapsule();
+
+        return false;
+      }
+
+      return true;
+    };
+
+    // Primeiro tenta movimentar nos dois eixos
+    enemy.group.position.add(movement);
+    updateCapsule();
+
+    const collision = this.worldOctree.capsuleIntersect(capsule);
+
+    if (!collision) return;
+
+    // Se houver colisão, volta à posição anterior
+    enemy.group.position.copy(originalPosition);
+    updateCapsule();
+
+    // Tenta movimentar separadamente no eixo X
+    tryMove(new THREE.Vector3(movement.x, 0, 0));
+
+    // Depois tenta movimentar no eixo Z
+    tryMove(new THREE.Vector3(0, 0, movement.z));
+  }
+
+
 
   // Cria um inimigo do tipo especificado na posição fornecida
   createEnemy(type, position) {
@@ -270,8 +346,31 @@ export class EnemySystem {
 
       movementTarget: null,
 
+      // Colisor físico do inimigo
+      collisionRadius: isOctopus ? 1.0 : 0.3,
+      collisionHeight: isOctopus ? 2.0 : 1.2,
+      collisionCapsule: null,
+
+
+
       fadeTime: 0
     };
+
+    const radius = enemy.collisionRadius;
+
+    enemy.collisionCapsule = new Capsule(
+      new THREE.Vector3(
+        position.x,
+        position.y + radius,
+        position.z
+      ),
+      new THREE.Vector3(
+        position.x,
+        position.y + enemy.collisionHeight - radius,
+        position.z
+      ),
+      radius
+    );
 
     enemy.group.position.copy(position);
 

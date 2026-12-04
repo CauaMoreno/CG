@@ -86,7 +86,7 @@ window.addEventListener("keyup", function (event) {
 window.addEventListener("mousedown", function (event) {
   if (mode !== 1) return; // Só atira no modo 1
 
-  if(!pointerControls.isLocked) return; // Só atira se o ponteiro estiver travado
+  if (!pointerControls.isLocked) return; // Só atira se o ponteiro estiver travado
 
   shootingSystem.shoot();
 });
@@ -140,11 +140,11 @@ function movementControls(key, value) {
       }
       break;
 
-  case 75: // Tecla K
-    if (value) {
-      enemySystem.toggleDefeatAll();
-    }
-    break;
+    case 75: // Tecla K
+      if (value) {
+        enemySystem.toggleDefeatAll();
+      }
+      break;
 
     case 72: // Tecla H
       if (value) {
@@ -219,12 +219,14 @@ enemySystem.onAltarComplete = () => {
   });
 };
 
+enemySystem.setWorldOctree(collisionSystem.worldOctree);
+
 // Loop Único de Renderização
 const clock = new THREE.Clock();
 
 function render() {
   requestAnimationFrame(render);
-  const delta =  Math.min(clock.getDelta(), 1 / 30);
+  const delta = Math.min(clock.getDelta(), 1 / 30);
 
   if (mode === 1) {
     moveAnimate(delta);
@@ -236,7 +238,7 @@ function render() {
 
   enemySystem.update(delta, camera1.position, camera);
   updateFades(delta);
-  
+
   renderer.render(scene, camera);
 }
 

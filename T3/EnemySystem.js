@@ -148,6 +148,74 @@ export class EnemySystem {
     }
   }
 
+  getRandomMovementTarget(enemy) {
+    // Escolhe um ponto aleatório dentro de um círculo
+    const angle = Math.random() * Math.PI * 2;
+
+    // A raiz quadrada distribui os pontos uniformemente pela área
+    const distance = Math.sqrt(Math.random()) * enemy.movementRadius;
+
+    return new THREE.Vector3(
+      enemy.movementCenter.x + Math.cos(angle) * distance,
+      enemy.group.position.y,
+      enemy.movementCenter.z + Math.sin(angle) * distance
+    );
+  }
+
+  updateEnemyMovement(enemy, delta) {
+    enemy.movementTimer -= delta;
+
+    // Estado parado
+    if (enemy.movementState === "idle") {
+
+      if (enemy.movementTimer <= 0) {
+        enemy.movementState = "walking";
+
+        enemy.movementTimer =
+          enemy.walkDuration;
+
+        enemy.movementTarget =
+          this.getRandomMovementTarget(enemy);
+      }
+
+      return;
+    }
+
+    // Estado andando
+    if (enemy.movementState === "walking") {
+
+      const direction = new THREE.Vector3(
+        enemy.movementTarget.x - enemy.group.position.x,
+        0,
+        enemy.movementTarget.z - enemy.group.position.z
+      );
+
+      const distance = direction.length();
+
+      // Chegou ao destino
+      if (distance < 0.2 || enemy.movementTimer <= 0) {
+        enemy.movementState = "idle";
+
+        enemy.movementTimer =
+          enemy.idleDuration;
+
+        enemy.movementTarget = null;
+
+        return;
+      }
+
+      // Movimentação suave
+      direction.normalize();
+
+      const movement = Math.min(
+        enemy.movementSpeed * delta,
+        distance
+      );
+
+      enemy.group.position.x += direction.x * movement;
+      enemy.group.position.z += direction.z * movement;
+    }
+  }
 
   // Cria um inimigo do tipo especificado na posição fornecida
   createEnemy(type, position) {
@@ -187,6 +255,20 @@ export class EnemySystem {
       healthBar: null,
       healthFill: null,
       healthMaterials: [],
+
+      // Sistema de movimentação
+      movementState: "idle",
+      movementTimer: 2 + Math.random() * 3,
+
+      idleDuration: 2 + Math.random() * 3,
+      walkDuration: 3 + Math.random() * 4,
+
+      movementSpeed: isOctopus ? 2.5 : 1.5,
+
+      movementCenter: position.clone(),
+      movementRadius: 5,
+
+      movementTarget: null,
 
       fadeTime: 0
     };
@@ -781,6 +863,11 @@ export class EnemySystem {
         // Atualiza as animações enquanto o inimigo está vivo
         if (!enemy.dead && enemy.mixer) {
           enemy.mixer.update(delta);
+        }
+
+        // Atualiza a movimentação do inimigo
+        if (!enemy.dead) {
+          this.updateEnemyMovement(enemy, delta);
         }
 
         // Fade gradual do inimigo morto

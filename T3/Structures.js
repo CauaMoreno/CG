@@ -63,6 +63,8 @@ const TILE = new Map([
 ]);
 const tileOf = (mat) => TILE.get(mat) ?? 4;
 
+const PEDESTAL_COLORS = [0xe53935, 0x43a047, 0x1e88e5, 0xfdd835];
+
 // Profundidade do fosso: do topo da grama (y = 0) até o leito
 const MOAT_DEPTH = 10;
 const WATER_Y = -3;
@@ -956,24 +958,34 @@ export function createCastle(
   // FUNÇÃO AUXILIAR PARA CRIAÇÃO DE PEDESTAIS
   // ==========================================================
 
-  // Criador de pedestal para o altar
-  function createPedestal(posX, posZ, width, depth, height, mat = materialAltar) {
+    // Criador de pedestal para o altar
+  // Faces leste/oeste neutras; faces norte/sul do fuste na cor da chave
+  function createPedestal(posX, posZ, width, depth, height, keyColor, mat = materialAltar) {
     const baseH = height * 0.15;
     const capH = height * 0.1;
     const shaftH = height - baseH - capH;
 
+    // Material próprio de cada pedestal: mesma textura, cor da chave
+    const faceMat = mat.clone();
+    faceMat.color.set(keyColor);
+    faceMat.emissive.set(keyColor);
+    faceMat.emissiveIntensity = 0.2;
+
+    // Ordem do BoxGeometry: +x (leste), -x (oeste), +y, -y, +z (sul), -z (norte)
+    const shaftMats = [mat, mat, mat, mat, faceMat, faceMat];
+
     // base e tampo são um pouco maiores que o fuste
     const parts = [
-      { w: width, d: depth, h: baseH, y: baseH / 2 },
-      { w: width * 0.8, d: depth * 0.8, h: shaftH, y: baseH + shaftH / 2 },
-      { w: width, d: depth, h: capH, y: baseH + shaftH + capH / 2 },
+      { w: width, d: depth, h: baseH, y: baseH / 2, mats: mat },
+      { w: width * 0.8, d: depth * 0.8, h: shaftH, y: baseH + shaftH / 2, mats: shaftMats },
+      { w: width, d: depth, h: capH, y: baseH + shaftH + capH / 2, mats: mat },
     ];
 
     const pedestal = new THREE.Group();
     for (const p of parts) {
       const geo = new THREE.BoxGeometry(p.w, p.h, p.d);
       fitUVs(geo, tileOf(mat));
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(geo, p.mats);
       mesh.position.set(0, p.y, 0);
       pedestal.add(mesh);
     }
@@ -1384,10 +1396,11 @@ export function createCastle(
     [-5, -5],
   ];
   castle.pedestals = pedestalPositions.map(([x, z]) => new THREE.Vector3(x, pedestalHeight, z));
+  castle.pedestalColors = PEDESTAL_COLORS;
 
-  for (const [x, z] of pedestalPositions) {
-    castle.altarObjects.push(createPedestal(x, z, 1, 1, pedestalHeight));
-  }
+  pedestalPositions.forEach(([x, z], i) => {
+    castle.altarObjects.push(createPedestal(x, z, 1, 1, pedestalHeight, PEDESTAL_COLORS[i]));
+  });
 
   // ==========================================================
   // 9. PONTE E CHÃO DO CASTELO

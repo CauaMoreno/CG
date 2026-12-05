@@ -36,7 +36,7 @@ import { createFire } from "./assets/shaders/fire/fireEffect.js";
 
 const toRad = THREE.MathUtils.degToRad;
 
-const AMEIAS = { height: 1.5, depth: 1.0, spacing: 2, fill: 1 };
+const AMEIAS = { height: 1.5, depth: 1.0, spacing: 2, fill: 0.6 };
 
 const CORNER_SLITS = [
   { altura: 0.2, posicoes: [90, 150, 280] },
@@ -44,7 +44,7 @@ const CORNER_SLITS = [
   { altura: 0.8, posicoes: [150, 280] },
 ];
 
-const SLIT = { W: 0.5, H: 1.8 };
+const SLIT = { W: 1, H: 2 };
 
 const TILE = new Map([
   [materialMuralha, 20],
@@ -184,7 +184,8 @@ function addStraightBattlements(parent, width, baseY, mat) {
 // Criador de ameias circulares (adiciona direto no pai)
 function addRoundBattlements(towerMesh, radius, height, mat) {
   const inset = 0.65;
-  const perimeter = 2 * Math.PI * radius;
+  const r = radius - inset;
+  const perimeter = 2 * Math.PI * r;
   const count = Math.floor(perimeter / AMEIAS.spacing);
   const geo = new THREE.BoxGeometry(
     (perimeter / count) * AMEIAS.fill,
@@ -197,9 +198,9 @@ function addRoundBattlements(towerMesh, radius, height, mat) {
     const angle = (i / count) * Math.PI * 2;
     const merlao = new THREE.Mesh(geo, mat);
     merlao.position.set(
-      Math.cos(angle) * (radius - inset),
+      Math.cos(angle) * r,
       height / 2 + AMEIAS.height / 2,
-      Math.sin(angle) * (radius - inset),
+      Math.sin(angle) * r,
     );
     merlao.rotation.y = Math.PI / 2 - angle;
     towerMesh.add(merlao);
@@ -887,7 +888,7 @@ export function createCastle(
     createRoundFloor({
       radius: cornerRadius + platformDepth,
       x: cx,
-      y: platformY,
+      y: platformY-0.01,
       z: cz,
       start: facingStart,
     });
@@ -963,7 +964,7 @@ export function createCastle(
     platformDepth,
     platformHeight,
     tower2PosX + sTowerSize / 2 + platformDepth / 2,
-    platformY,
+    platformY+0.01,
     -halfD / 2 + cornerRadius,
     90,
   );
@@ -1007,7 +1008,7 @@ export function createCastle(
     platformDepth,
     platformHeight,
     halfW - platformDepth / 2 - wallThickness / 2,
-    platformY,
+    platformY+0.01,
     posZ2 - sTowerSize / 2 - platformDepth / 2,
     90,
   );
@@ -1053,7 +1054,7 @@ export function createCastle(
     platformDepth,
     platformHeight,
     0,
-    platformY,
+    platformY+0.01,
     platformDepth / 2 - halfD + G / 3,
     0,
   );
@@ -1189,7 +1190,7 @@ export function createCastle(
     sTowerSize,
     platformHeight,
     wallThickness / 2 - halfW / 2,
-    platformY,
+    platformY+0.02,
     halfD - sTowerSize / 2 - wallThickness / 2,
   );
   createFloor(
@@ -1197,7 +1198,7 @@ export function createCastle(
     halfD,
     platformHeight,
     2 * platformDepth - halfW + 0.5,
-    platformY,
+    platformY+0.002,
     halfD / 2 - wallThickness / 2,
   );
   createFloor(
@@ -1205,7 +1206,7 @@ export function createCastle(
     halfD - cornerRadius - sTowerSize / 2 - platformY / 2,
     platformHeight,
     platformDepth / 2 - halfW + 0.5,
-    platformY,
+    platformY+0.015,
     sTowerSize / 2 + platformY / 2 + (halfD - cornerRadius - sTowerSize / 2 - platformY / 4) / 2,
   );
 
@@ -1290,7 +1291,7 @@ export function createCastle(
     warehouseDepth,
     platformHeight,
     halfW - warehouseWidth / 2 - wallThickness / 2,
-    platformY,
+    platformY+0.015,
     -warehouseDepth / 2 + wallThickness / 4,
   );
   createFloor(

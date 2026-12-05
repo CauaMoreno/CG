@@ -818,9 +818,9 @@ export function createCastle(
     const halfZ = sizeZ / 2;
     const halfT = depth / 2;
 
-    createWall(sizeX, depth, height, posX, posZ - halfZ + halfT, 0, mat, true, 
+    createWall(sizeX-2*wallThickness, depth, height, posX, posZ - halfZ + halfT, 0, mat, true, 
       [{altura: 0.2, posicoes: [0.5]}, {altura: 0.5, posicoes: [0.5]}, {altura: 0.7, posicoes: [0.5]}]);
-    createWall(sizeX, depth, height, posX, posZ + halfZ - halfT, 0, mat, true, 
+    createWall(sizeX-2*wallThickness, depth, height, posX, posZ + halfZ - halfT, 0, mat, true, 
       [{altura: 0.2, posicoes: [0.5]}, {altura: 0.5, posicoes: [0.5]}, {altura: 0.7, posicoes: [0.5]}]);
     createWall(sizeZ, depth, height, posX + halfX - halfT, posZ, 90, mat, true, 
       [{altura: 0.2, posicoes: [0.5]}, {altura: 0.5, posicoes: [0.5]}, {altura: 0.7, posicoes: [0.5]}]);

@@ -26,7 +26,7 @@ import { createFire } from "./assets/shaders/fire/fireEffect.js";
   const materialPortal = new THREE.MeshLambertMaterial();
   applyPortal(materialPortal);
 
-  const materialAltar = new THREE.MeshLambertMaterial();
+  const materialAltar = new THREE.MeshLambertMaterial({ color: "gray" });
   applyAltar(materialAltar);
   const materialInvisivel = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -525,7 +525,7 @@ export function createCastle(
     posY,
     posZ,
     rotY = 0,
-    mat = materialConcreto,
+    mat = materialMadeira,
   ) {
     const geo = new THREE.BoxGeometry(width, height, depth);
     fitUVs(geo, tileOf(mat));
@@ -549,7 +549,7 @@ export function createCastle(
     length = Math.PI / 2,
     height = platformHeight,
     segments = 32,
-    mat = materialConcreto,
+    mat = materialMadeira,
   }) {
     const geo = new THREE.CylinderGeometry(
       radius,
@@ -601,7 +601,7 @@ export function createCastle(
     startY,
     startZ,
     directionZ = 1,
-    mat = materialConcreto,
+    mat = materialMadeira,
     closeBack = true, // false se o topo da escada se conecta a um piso/passarela
   ) {
     const stepHeight = totalHeight / numSteps;
@@ -957,7 +957,7 @@ export function createCastle(
   // ==========================================================
 
   // Criador de pedestal para o altar
-  function createPedestal(posX, posZ, width, depth, height, mat = materialMadeira) {
+  function createPedestal(posX, posZ, width, depth, height, mat = materialAltar) {
     const baseH = height * 0.15;
     const capH = height * 0.1;
     const shaftH = height - baseH - capH;
@@ -1202,11 +1202,11 @@ export function createCastle(
   createDoubleWindowedWall(sTowerSize, 5, tower2PosX + sTowerSize, tower2PosZ);
 
   // Primeiro andar
-  createFloor(halfW, sTowerSize, 0.01, -halfW / 2, 0, halfD - sTowerSize / 2);
+  createFloor(halfW, sTowerSize, 0.015, -halfW / 2, 0, halfD - sTowerSize / 2);
   createFloor(sTowerSize, halfD, 0.01, sTowerSize / 2 - halfW, 0, halfD / 2);
 
   // Segundo andar
-  createFloor(halfW, sTowerSize, platformHeight, -halfW / 2, platformY / 2, halfD - sTowerSize / 2);
+  createFloor(halfW, sTowerSize, platformHeight, -halfW / 2, platformY / 2 + 0.02, halfD - sTowerSize / 2);
   createFloor(
     sTowerSize - platformDepth + wallThickness - 1,
     halfD,
@@ -1220,7 +1220,7 @@ export function createCastle(
     halfD - cornerRadius - sTowerSize / 2 - platformY / 2,
     platformHeight,
     sTowerSize - halfW - platformDepth / 2 - wallThickness / 2,
-    platformY / 2,
+    platformY / 2 + 0.01,
     sTowerSize / 2 + platformY / 2 + (halfD - cornerRadius - sTowerSize / 2 - platformY / 2) / 2,
   );
   createFloor(
@@ -1228,7 +1228,7 @@ export function createCastle(
     sTowerSize / 2,
     platformHeight,
     sTowerSize - halfW - platformDepth / 2 - wallThickness / 2,
-    platformY / 2,
+    platformY / 2 - 0.01,
     sTowerSize / 4,
   );
 

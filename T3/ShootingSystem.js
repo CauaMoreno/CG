@@ -48,11 +48,11 @@ export class ShootingSystem {
 
     // Materiais
     const wood = new THREE.MeshLambertMaterial({
-      color: 0x51301b,
+      color: 'khaki',
     });
 
     const darkWood = new THREE.MeshLambertMaterial({
-      color: 0x302016,
+      color: 'brown',
     });
 
     const metal = new THREE.MeshLambertMaterial({

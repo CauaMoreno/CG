@@ -1,5 +1,9 @@
-
 import * as THREE from "three";
+import { fitUVs, applyMadeira, applyMetal, applyFabric } from "./Textures.js";
+
+const WOOD_TILE = 0.5;
+const METAL_TILE = 0.3;
+const DART_TILE = 0.4;
 
 export class ShootingSystem {
   constructor(scene, camera, castle, enemySystem) {
@@ -59,23 +63,25 @@ export class ShootingSystem {
       color: 0x24282c,
     });
 
-    // Função auxiliar para criar peças
+    applyMadeira(wood);
+    applyMadeira(darkWood);
+
+    applyMetal(metal);
+    applyMetal(darkMetal);
+
+    const tileOf = (m) => (m === metal || m === darkMetal ? METAL_TILE : WOOD_TILE);
+
     const addBox = (size, position, material, rotation = null) => {
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(...size),
-        material
-      );
+      const geo = new THREE.BoxGeometry(...size);
+      fitUVs(geo, tileOf(material));
+      const mesh = new THREE.Mesh(geo, material);
 
       mesh.position.set(...position);
-
-      if (rotation) {
-        mesh.rotation.set(...rotation);
-      }
+      if (rotation) mesh.rotation.set(...rotation);
 
       this.weapon.add(mesh);
       return mesh;
     };
-
     // Corpo principal da besta
     addBox(
       [0.17, 0.16, 0.85],
@@ -113,10 +119,9 @@ export class ShootingSystem {
     );
 
     // Gatilho
-    const trigger = new THREE.Mesh(
-      new THREE.TorusGeometry(0.075, 0.012, 8, 16, Math.PI),
-      darkMetal
-    );
+    const triggerGeo = new THREE.TorusGeometry(0.075, 0.012, 8, 16, Math.PI);
+    fitUVs(triggerGeo, METAL_TILE);
+    const trigger = new THREE.Mesh(triggerGeo, darkMetal);
 
     trigger.position.set(0, -0.12, 0.31);
     trigger.rotation.x = Math.PI / 2;
@@ -183,12 +188,12 @@ export class ShootingSystem {
 
     this.weapon.add(bowString);
 
+    const screwGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.015, 12);
+    fitUVs(screwGeo, METAL_TILE);
+
     // Pequenos parafusos metálicos
     for (const side of [-1, 1]) {
-      const screw = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.025, 0.025, 0.015, 12),
-        metal
-      );
+      const screw = new THREE.Mesh(screwGeo, metal);
 
       screw.rotation.z = Math.PI / 2;
       screw.position.set(side * 0.39, 0.085, -0.34);
@@ -209,57 +214,57 @@ export class ShootingSystem {
         color: 0x49301e,
         roughness: 0.8
       }),
-
+      
       metal: new THREE.MeshLambertMaterial({
         color: 0x9ca5aa,
         metalness: 0.9,
         roughness: 0.25
       }),
-
+      
       feather: new THREE.MeshLambertMaterial({
-        color: 0x8b2525,
+        color: 0x7a1414,
         side: THREE.DoubleSide,
         roughness: 0.8
       })
     };
+    applyMadeira(this.dartMaterial.shaft);
+    applyMetal(this.dartMaterial.metal);
+    applyFabric(this.dartMaterial.feather);
 
     this.dartGeometry = new THREE.Group();
 
     // Haste principal
-    const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.75, 8),
-      this.dartMaterial.shaft
-    );
+    const shaftGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.75, 8);
+    fitUVs(shaftGeo, DART_TILE);
+    const shaft = new THREE.Mesh(shaftGeo, this.dartMaterial.shaft);
 
     shaft.rotation.x = Math.PI / 2;
     this.dartGeometry.add(shaft);
 
     // Ponta metálica
-    const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.055, 0.20, 8),
-      this.dartMaterial.metal
-    );
+    const tipGeo = new THREE.ConeGeometry(0.055, 0.20, 8);
+    fitUVs(tipGeo, DART_TILE);
+    const tip = new THREE.Mesh(tipGeo, this.dartMaterial.metal);
 
     tip.rotation.x = Math.PI / 2;
     tip.position.z = 0.46;
     this.dartGeometry.add(tip);
 
     // Anel metálico próximo à ponta
-    const ring = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.033, 0.033, 0.035, 8),
-      this.dartMaterial.metal
-    );
+    const ringGeo = new THREE.CylinderGeometry(0.033, 0.033, 0.035, 8);
+    fitUVs(ringGeo, DART_TILE);
+    const ring = new THREE.Mesh(ringGeo, this.dartMaterial.metal);
 
     ring.rotation.x = Math.PI / 2;
     ring.position.z = 0.34;
     this.dartGeometry.add(ring);
 
     // Penas
+    const featherGeo = new THREE.BoxGeometry(0.015, 0.12, 0.19);
+    fitUVs(featherGeo, DART_TILE);
     for (let i = 0; i < 3; i++) {
-      const feather = new THREE.Mesh(
-        new THREE.BoxGeometry(0.015, 0.12, 0.19),
-        this.dartMaterial.feather
-      );
+      const feather = new THREE.Mesh(featherGeo, this.dartMaterial.feather);
+
 
       feather.position.set(0, 0, -0.27);
 

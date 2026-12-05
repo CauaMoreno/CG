@@ -29,6 +29,8 @@ const PRESETS = {
     portal:   { map: T + 'portal.jpg',   normalMap: T + 'portal_normal.jpg',  normalScale: new THREE.Vector2(2.5, 2.5) },
     altar:    { map: T + 'altar.jpg',   normalMap: T  + 'altar_normal.jpg',  normalScale: new THREE.Vector2(2.5, 2.5) },
     grama:    { map: T + 'grama.jpg',    normalMap: T + 'grama_normal.jpg',    normalScale: 0.5, mirrored: true },
+    metal:    { map: T + 'metal.jpg',    normalMap: T + 'metal_normal.jpg',    normalScale: 0.5 },
+    fabric:   { map: T + 'fabric.jpg',    normalMap: T + 'fabric_normal.jpg',    normalScale: new THREE.Vector2(2.5, 2.5) },
     pedestalFace: { map: T + 'runa.jpg', normalMap: T + 'runa_normal.jpg',     normalScale: 1.0 },
 };
 
@@ -52,6 +54,8 @@ export const applyGrama   = (m, extra) => applyPreset(m, PRESETS.grama, extra);
 export const applyAltar   = (m, extra) => applyPreset(m, PRESETS.altar, extra);
 export const applyConcreto  = (m, extra) => applyPreset(m, PRESETS.concreto, extra);
 export const applyPortal  = (m, extra) => applyPreset(m, PRESETS.portal, extra);
+export const applyMetal  = (m, extra) => applyPreset(m, PRESETS.metal, extra);
+export const applyFabric  = (m, extra) => applyPreset(m, PRESETS.fabric, extra);
 
 // Pedestal: textura neutra tingida com a cor da chave
 export function createPedestalFaceMaterial(keyColor) {

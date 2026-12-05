@@ -1433,7 +1433,7 @@ export function createCastle(
   wall.position.set(-2.5, 0, -castleDepth);
   castle.addWall(wall);
   
-  // Base do piso principal (mantém o furo do altar/portal)
+  // Base do piso principal
   const plinthH = MOAT_DEPTH - 0.01;
   const plinthBase = csgOperand(
     new THREE.BoxGeometry(castleWidth + wallThickness, plinthH, castleDepth + wallThickness),
@@ -1449,6 +1449,15 @@ export function createCastle(
   );
   fitUVs(plinthMesh.geometry, tileOf(materialMuralha));
   castle.addDecor(plinthMesh);
+
+  addPlinth(  createFloor(
+    offset,
+    halfD - cornerRadius - firstWallWidth - sTowerSize / 2,
+    T,
+    halfW + offset / 2,
+    -T/2,
+    -(halfD - cornerRadius) / 2,
+  ))
 
   // Torres quadradas
   for (const [px, pz] of [[tower1PosX, tower1PosZ], [tower2PosX, tower2PosZ], [tower3PosX, tower3PosZ]]) {

@@ -195,6 +195,7 @@ collisionSystem.prepare(structures, ground);
 const enemySystem = new EnemySystem(scene, camera1);
 
 const shootingSystem = new ShootingSystem(scene, camera1, castle, enemySystem);
+enemySystem.setProjectileCollisionObjects(castle);
 const lightingSystem = new LightingSystem(scene, castle, shootingSystem);
 
 castle.group.updateMatrixWorld(true);

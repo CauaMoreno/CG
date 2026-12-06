@@ -15,6 +15,7 @@ import { EnemySystem } from "./EnemySystem.js";
 import { ShaderSystem } from "./ShaderSystem.js";
 import { PlayerHealthSystem } from "./PlayerHealthSystem.js";
 import { createSky } from "./assets/shaders/sky/skyEffect.js";
+import { SoundSystem } from "./SoundSystem.js";
 
 let scene, renderer, material;
 let mode = 1;
@@ -40,6 +41,7 @@ camera1.position.set(0, 10, -100);
 camera1.lookAt(new THREE.Vector3(0, 0, 0));
 
 scene.add(camera1);
+const soundSystem = new SoundSystem(camera1);
 
 // Câmera 2 (Modo Espectador / Órbita)
 camera2 = new THREE.PerspectiveCamera(
@@ -64,6 +66,8 @@ collisionSystem.debug = true;
 
 // Só trava o ponteiro se o modo atual for o de primeira pessoa (Modo 1)
 renderer.domElement.addEventListener("click", function () {
+  void soundSystem.playBackgroundMusic();
+
   if (mode === 1) {
     pointerControls.lock();
   }
@@ -201,13 +205,21 @@ await createCastleTorches(castle, shaderSystem);
 shaderSystem.add(await createSky(scene));
 collisionSystem.prepare(structures, ground);
 
-const enemySystem = new EnemySystem(scene, camera1);
-const shootingSystem = new ShootingSystem(scene, camera1, castle, enemySystem);
+const enemySystem = new EnemySystem(scene, camera1, null, soundSystem);
+const shootingSystem = new ShootingSystem(
+  scene,
+  camera1,
+  castle,
+  enemySystem,
+  soundSystem
+);
 const lightingSystem = new LightingSystem(scene, castle, shootingSystem, shaderSystem);
 const playerHealthSystem = new PlayerHealthSystem();
 
 // Recebe o dano dos projéteis inimigos
 enemySystem.onPlayerHit = () => {
+  void soundSystem.play("playerHit");
+
   const shieldActive =
     shootingSystem.targetWeaponMode === "shield";
 
@@ -283,7 +295,7 @@ function render() {
   shaderSystem.update();
   if (mode === 1) {
     moveAnimate(delta);
-    animateDoors(castle.doors, camera.position, delta);
+    animateDoors(castle.doors, camera.position, delta, soundSystem);
     shootingSystem.update(delta);
   } else if (mode === 2) {
     orbitControls.update();

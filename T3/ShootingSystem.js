@@ -7,11 +7,12 @@ const METAL_TILE = 0.3;
 const DART_TILE = 0.4;
 
 export class ShootingSystem {
-  constructor(scene, camera, castle, enemySystem) {
+  constructor(scene, camera, castle, enemySystem, soundSystem = null) {
     this.scene = scene;
     this.camera = camera;
     this.castle = castle;
     this.enemySystem = enemySystem;
+    this.soundSystem = soundSystem;
 
     this.projectiles = []; // Vetor para armazenar os projéteis ativos
 
@@ -470,6 +471,7 @@ export class ShootingSystem {
     }
 
     this.timeSinceLastShot = 0;
+    this.soundSystem?.play("playerShooting");
 
     // Obtém a direção da câmera
     this.camera.getWorldDirection(this.direction);

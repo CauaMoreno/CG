@@ -5,9 +5,10 @@ import * as SkeletonUtils from "../build/jsm/utils/SkeletonUtils.js";
 import { Capsule } from "../build/jsm/math/Capsule.js";
 
 export class EnemySystem {
-  constructor(scene, camera, spawnPoints = null) {
+  constructor(scene, camera, spawnPoints = null, soundSystem = null) {
     this.scene = scene;
     this.camera = camera;
+    this.soundSystem = soundSystem;
 
     this.enemies = [];
     this.keys = [];
@@ -284,6 +285,10 @@ export class EnemySystem {
 
   // Cria e dispara um projétil na direção do jogador
   shootAtPlayer(enemy, playerPosition) {
+    this.soundSystem?.play(
+      enemy.type === "octopus" ? "octopusShooting" : "snailShooting"
+    );
+
     const projectile = new THREE.Mesh(
       this.projectileGeometry,
       this.projectileMaterial
@@ -853,6 +858,12 @@ export class EnemySystem {
 
     this.updateHealthBar(enemy);
 
+    const soundPrefix = enemy.type === "octopus" ? "octopus" : "snail";
+    const soundName = enemy.hp <= 0
+      ? `${soundPrefix}Death`
+      : `${soundPrefix}Damage`;
+    this.soundSystem?.play(soundName);
+
     console.log(
       `${enemy.type}: ${enemy.hp}/${enemy.maxHp} HP`
     );
@@ -1066,6 +1077,7 @@ export class EnemySystem {
     if (!key || key.collected) return;
 
     key.collected = true;
+    this.soundSystem?.play("playerGrabbingKey");
 
     this.scene.remove(key.group);
 
@@ -1124,6 +1136,8 @@ export class EnemySystem {
   }
 
   depositKey(from, pedestalTop, colorIndex) {
+    this.soundSystem?.play("keyPlaced");
+
     const group = this.buildKey(colorIndex);
     const start = from.clone();
     start.y -= 0.5; // sai da altura do peito, não dos olhos

@@ -5,7 +5,7 @@ import * as THREE from "three";
  * a distância do jogador. Funciona para portas de 1 ou N pivôs.
  * Chame isso uma vez por frame, passando a posição da câmera/jogador.
  */
-export function animateDoors(doors, playerPosition, delta) {
+export function animateDoors(doors, playerPosition, delta, soundSystem = null) {
   const worldPos = new THREE.Vector3();
 
   for (const door of doors) {
@@ -15,7 +15,12 @@ export function animateDoors(doors, playerPosition, delta) {
     const dz = playerPosition.z - worldPos.z;
     const distance = Math.sqrt(dx * dx + dz * dz);
 
+    const wasOpen = door.isOpen;
     door.isOpen = distance <= door.triggerDistance;
+
+    if (door.isOpen !== wasOpen) {
+      soundSystem?.play(door.isOpen ? "doorOpening" : "doorClosing");
+    }
 
     for (const pivot of door.pivots) {
       const targetAngle = door.isOpen ? pivot.openAngle : pivot.closedAngle;

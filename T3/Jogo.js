@@ -246,7 +246,6 @@ window.addEventListener("blur", () => {
 });
 
 enemySystem.setProjectileCollisionObjects(castle);
-const lightingSystem = new LightingSystem(scene, castle, shootingSystem);
 
 castle.group.updateMatrixWorld(true);
 const toWorld = (v) => castle.group.localToWorld(v.clone()); // vale mesmo se o castelo for movido/girado

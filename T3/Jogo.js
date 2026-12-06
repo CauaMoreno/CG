@@ -14,6 +14,7 @@ import { LightingSystem } from "./LightingSystem.js";
 import { EnemySystem } from "./EnemySystem.js";
 import { ShaderSystem } from "./ShaderSystem.js";
 import { PlayerHealthSystem } from "./PlayerHealthSystem.js";
+import { createSky } from "./assets/shaders/sky/skyEffect.js";
 
 let scene, renderer, material;
 let mode = 1;
@@ -197,6 +198,7 @@ const castle = createCastle(scene, new THREE.Vector3(0, 1, 0));
 const ground = await createGround(scene, shaderSystem, castle);
 const structures = [castle];
 await createCastleTorches(castle, shaderSystem);
+shaderSystem.add(await createSky(scene));
 collisionSystem.prepare(structures, ground);
 
 const enemySystem = new EnemySystem(scene, camera1);

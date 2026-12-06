@@ -141,6 +141,7 @@ export class LightingSystem {
 
     this.scene.background = new THREE.Color(0x87ceeb);
     this.shaderSystem.setLight(dir, this.castle.light.color, 0.45);
+    this.shaderSystem.setTimeOfDay("day");
   }
 
   // 18h: Lua (~50° de elevação), luz azulada e mais fraca
@@ -154,5 +155,6 @@ export class LightingSystem {
 
     this.scene.background = new THREE.Color(0x0a0f24);
     this.shaderSystem.setLight(dir, this.castle.light.color, 0.2);
+    this.shaderSystem.setTimeOfDay("night");
   }
 }

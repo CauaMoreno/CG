@@ -5,18 +5,20 @@ export class ShaderSystem {
     this.clock = new THREE.Clock();
     this.effects = new Map();
     this.light = null; // última luz recebida
+    this.timeOfDay = null;
   }
 
   // Registra um efeito. Se já existir um com o mesmo nome, o antigo é descartado.
   add(effect) {
-    if (!effect?.name) throw new Error("ShaderSystem.add: o efeito precisa de um 'name'");
+    if (!effect?.name)
+      throw new Error("ShaderSystem.add: o efeito precisa de um 'name'");
 
     this.remove(effect.name);
     this.effects.set(effect.name, effect);
 
     // aplica a luz que já estava ativa (o efeito pode ser criado depois dela)
     if (this.light) effect.setLight?.(...this.light);
-
+    if (this.timeOfDay) effect.setTimeOfDay?.(this.timeOfDay);
     return effect;
   }
 
@@ -49,5 +51,11 @@ export class ShaderSystem {
   dispose() {
     for (const effect of this.effects.values()) effect.dispose?.();
     this.effects.clear();
+  }
+
+  // Troca tempo do dia pra shader que muda a depender da hora (so usado pro ceu)
+  setTimeOfDay(mode) { 
+    this.timeOfDay = mode;
+    for (const effect of this.effects.values()) effect.setTimeOfDay?.(mode);
   }
 }

@@ -1521,6 +1521,65 @@ export function createCastle(
 
   addPlinth(island);
   
+  // ==========================================================
+  // 10. TOCHAS (só as posições; createCastleTorches cria as tochas)
+  // ==========================================================
+
+  // x, y, z em coordenadas locais do castelo; (dx, dz) é a direção para onde a
+  // tocha aponta, sempre para longe da parede onde está fixada
+  const torchSpots = [];
+  const addSpot = (x, y, z, dx, dz, extra = {}) =>
+    torchSpots.push({ x, y, z, dir: [dx, dz], ...extra });
+
+  // Pórtico: uma de cada lado do arco externo
+  for (const s of [-1, 1]) {
+    addSpot(s * (G / 2 - 1.5 * T), 4.5, gateZ - G / 2 - G / 3 + 0.75 * T, -s, 0);
+  }
+
+  // Torres cilíndricas: parede interna, nível da plataforma
+  const innerR = cornerRadius - wallThickness - 0.03;
+  for (const [cx, cz] of corners) {
+    const ux = Math.sign(cx);
+    const uz = Math.sign(cz);
+    addSpot(
+      cx + ux * innerR * Math.SQRT1_2,
+      platformY + 2.5,
+      cz + uz * innerR * Math.SQRT1_2,
+      -ux,
+      -uz,
+    );
+  }
+
+  // Torres quadradas: face do pátio, acima do passadiço (z/x = -3 evita as seteiras centrais)
+  addSpot(-halfW + wallThickness / 2, platformY + 2.5, -3, 1, 0);
+  addSpot(halfW - wallThickness / 2, platformY + 2.5, -3, -1, 0);
+  addSpot(-3, platformY + 2.5, halfD - wallThickness / 2, 0, -1);
+
+  // Casa
+  addSpot(-halfW + wallThickness / 2, 3.5, 24, 1, 0);          // térreo, parede oeste
+  addSpot(-17, 3.5, halfD - wallThickness / 2, 0, -1);         // térreo, parede sul
+  addSpot(-12, 13, halfD - wallThickness / 2, 0, -1);          // 2º andar, parede sul
+
+  // Armazém
+  addSpot(northWallX, 3.5, -halfD + wallThickness / 2, 0, 1);                       // térreo, parede norte
+  addSpot(halfW - warehouseWidth + wallThickness / 2, 3.5, -warehouseDepth / 2, 1, 0); // térreo, parede das janelas
+  addSpot(halfW + offset - wallThickness / 2, 3.5, -(halfD - cornerRadius) / 2, -1, 0); // térreo, anexo leste
+  addSpot(halfW - wallThickness / 2, 13, -halfD + firstWallWidth / 2 + cornerRadius, -1, 0); // 2º andar
+
+  // Pedestais: na face leste/oeste do fuste, virada para fora do altar
+  const shaftHalf = 0.4;
+  pedestalPositions.forEach(([x, z], i) => {
+    const s = Math.sign(x);
+    addSpot(x + s * shaftHalf, 0.8, z, s, 0, {
+      scale: 0.5,
+      intensity: 6,
+      parent: castle.altarObjects[i],
+    });
+  });
+
+  castle.torchSpots = torchSpots;
+
+
   castle.dimensions = { halfW, halfD, wallThickness, wallHeight };
   return castle;
 }
@@ -1692,10 +1751,11 @@ export async function createTrees(
 export async function createTorch(
   scene,
   shaderSystem,
-  {
+    {
     name = "torch",
     position = new THREE.Vector3(),
     rotationY = 0,
+    scale = 1,
     fireSize = new THREE.Vector3(1.6, 3.2, 1.6),
     light = true,
     lightIntensity = 20,
@@ -1704,6 +1764,7 @@ export async function createTorch(
   const torch = new THREE.Group();
   torch.position.copy(position);
   torch.rotation.y = rotationY;
+  torch.scale.setScalar(scale);
 
   const tilt = toRad(20); // inclinação do cabo, afastando o topo da parede
   const dir = new THREE.Vector3(0, Math.cos(tilt), Math.sin(tilt));
@@ -1785,20 +1846,21 @@ export async function createTorch(
 
 // Duas tochas na face externa da muralha norte, uma de cada lado do portão
 export async function createCastleTorches(castle, shaderSystem) {
-  const { halfD, wallThickness } = castle.dimensions;
-  castle.group.updateMatrixWorld(true); // garante a matriz do castelo antes de converter
+  castle.group.updateMatrixWorld(true);
 
-  const faceZ = -halfD - wallThickness / 2; // face externa da muralha norte
-  const y = 7;
+  await Promise.all(castle.torchSpots.map(async (spot, i) => {
+    const world = castle.group.localToWorld(new THREE.Vector3(spot.x, spot.y, spot.z));
 
-  const spots = [-17, 17]; // x local de cada tocha
-  for (let i = 0; i < spots.length; i++) {
-    const world = castle.group.localToWorld(new THREE.Vector3(spots[i], y, faceZ));
-
-    await createTorch(castle.scene, shaderSystem, {
+    const torch = await createTorch(castle.scene, shaderSystem, {
       name: `torch-${i}`,
       position: world,
-      rotationY: castle.group.rotation.y + Math.PI, // aponta para fora (-Z)
+      rotationY: castle.group.rotation.y + Math.atan2(spot.dir[0], spot.dir[1]),
+      scale: spot.scale ?? 1,
+      lightIntensity: spot.intensity ?? 20,
+      light: spot.light ?? true,
     });
-  }
+
+    // As tochas dos pedestais viram filhas do pedestal e somem junto com o altar
+    if (spot.parent) spot.parent.attach(torch);
+  }));
 }

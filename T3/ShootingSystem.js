@@ -447,6 +447,11 @@ export class ShootingSystem {
 
   // Função para disparar o dardo
   shoot() {
+    // Não permite disparar enquanto o escudo estiver selecionado
+    if (this.targetWeaponMode === "shield") {
+      return;
+    }
+
     // Só dispara se houver um dardo carregado
     if (!this.isLoaded || !this.loadedDart) {
       return;
@@ -495,6 +500,9 @@ export class ShootingSystem {
 
   // Atualiza a posição dos projéteis e verifica colisões
   update(delta) {
+    
+    // Atualiza a animação de troca das armas
+    this.updateWeaponTransition(delta);
     this.timeSinceLastShot += delta;
 
     // Recarrega a besta quando a cadência permitir

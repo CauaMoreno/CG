@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { fitUVs, applyMadeira, applyMetal, applyFabric } from "./Textures.js";
+import { GLTFLoader } from "../build/jsm/loaders/GLTFLoader.js";
 
 const WOOD_TILE = 0.5;
 const METAL_TILE = 0.3;
@@ -14,6 +15,26 @@ export class ShootingSystem {
 
     this.projectiles = []; // Vetor para armazenar os projéteis ativos
 
+    // Posição original da besta
+    this.crossbowPosition = new THREE.Vector3(
+      0.35, -0.30, -0.65
+    );
+
+    // Posição da besta quando guardada
+    this.crossbowHiddenPosition = new THREE.Vector3(
+      0.65, -1.1, -0.45
+    );
+
+    // Posição do escudo em primeira pessoa
+    this.shieldPosition = new THREE.Vector3(
+      -0.15, -0.60, -0.75
+    );
+
+    // Posição do escudo quando guardado
+    this.shieldHiddenPosition = new THREE.Vector3(
+      -0.75, -1.2, -0.45
+    );
+
     // Configurações dos disparos
     this.projectileSpeed = 60;
     this.maxDistance = 100;
@@ -23,6 +44,18 @@ export class ShootingSystem {
     // Criação dos assets da besta e do dardo
     this.createWeapon();
     this.createDartGeometry();
+
+    // Sistema de troca entre besta e escudo
+    this.weaponMode = "crossbow";
+    this.targetWeaponMode = "crossbow";
+
+    this.weaponTransitionSpeed = 8;
+
+    this.shield = null;
+    this.shieldLoaded = false;
+
+    // Carrega o modelo do escudo
+    this.loadShield();
 
     // Estado da besta
     this.loadedDart = null;
@@ -40,6 +73,118 @@ export class ShootingSystem {
     this.forward = new THREE.Vector3(0, 0, 1); // Vetor de direção para frente +Z
 
     this.raycaster = new THREE.Raycaster(); // Raycaster para detecção de colisões
+  }
+
+  // Carrega o modelo 3D do escudo
+  async loadShield() {
+    const loader = new GLTFLoader();
+
+    try {
+      const gltf = await loader.loadAsync("./Models/Shield.glb");
+
+      this.shield = new THREE.Group();
+
+      const model = gltf.scene;
+
+      // Calcula as dimensões originais
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+
+      box.getSize(size);
+
+      // Ajusta o escudo para uma altura adequada à tela
+      const desiredHeight = 1.35;
+
+      if (size.y > 0) {
+        const scale = desiredHeight / size.y;
+        model.scale.setScalar(scale);
+      }
+
+      model.updateMatrixWorld(true);
+
+      // Centraliza o modelo
+      const scaledBox = new THREE.Box3().setFromObject(model);
+      const center = scaledBox.getCenter(new THREE.Vector3());
+
+      model.position.sub(center);
+
+      // Corrige a orientação do escudo
+      model.rotation.y = Math.PI;
+
+      this.shield.add(model);
+
+      // Posicionamento inicial: escondido abaixo da tela
+      this.shield.position.copy(this.shieldHiddenPosition);
+
+      this.camera.add(this.shield);
+
+      this.shieldLoaded = true;
+
+      console.log("Modelo do escudo carregado!");
+
+    } catch (error) {
+      console.error("Erro ao carregar o modelo do escudo:", error);
+    }
+  }
+
+  // Ativa ou desativa o escudo
+  setShieldActive(active) {
+    this.targetWeaponMode = active ? "shield" : "crossbow";
+  }
+
+  // Anima a transição entre a besta e o escudo
+  updateWeaponTransition(delta) {
+    const alpha = 1 - Math.exp(
+      -this.weaponTransitionSpeed * delta
+    );
+
+    const shieldActive = this.targetWeaponMode === "shield";
+
+    // Define os destinos das armas
+    const crossbowTarget = shieldActive
+      ? this.crossbowHiddenPosition
+      : this.crossbowPosition;
+
+    const shieldTarget = shieldActive
+      ? this.shieldPosition
+      : this.shieldHiddenPosition;
+
+    // Anima a besta
+    this.weapon.position.lerp(
+      crossbowTarget,
+      alpha
+    );
+
+    // Anima o escudo, se já tiver sido carregado
+    if (this.shieldLoaded) {
+      this.shield.position.lerp(
+        shieldTarget,
+        alpha
+      );
+    }
+
+    // Considera a troca concluída quando ambas as armas
+    // estiverem suficientemente próximas de suas posições finais
+    const crossbowDistance = this.weapon.position.distanceTo(
+      crossbowTarget
+    );
+
+    const shieldDistance = this.shieldLoaded
+      ? this.shield.position.distanceTo(shieldTarget)
+      : 0;
+
+    if (
+      crossbowDistance < 0.005 &&
+      shieldDistance < 0.005
+    ) {
+      this.weapon.position.copy(crossbowTarget);
+
+      if (this.shieldLoaded) {
+        this.shield.position.copy(shieldTarget);
+      }
+
+      this.weaponMode = this.targetWeaponMode;
+    }
   }
 
   // Criação do modelo da besta
@@ -202,7 +347,7 @@ export class ShootingSystem {
     }
 
     // Posição da arma em relação à câmera
-    this.weapon.position.set(0.35, -0.30, -0.65);
+    this.weapon.position.copy(this.crossbowPosition);
 
     this.camera.add(this.weapon);
   }
@@ -310,6 +455,11 @@ export class ShootingSystem {
 
   // Função para disparar o dardo
   shoot() {
+    // Não permite disparar enquanto o escudo estiver selecionado
+    if (this.targetWeaponMode === "shield") {
+      return;
+    }
+
     // Só dispara se houver um dardo carregado
     if (!this.isLoaded || !this.loadedDart) {
       return;
@@ -358,6 +508,9 @@ export class ShootingSystem {
 
   // Atualiza a posição dos projéteis e verifica colisões
   update(delta) {
+
+    // Atualiza a animação de troca das armas
+    this.updateWeaponTransition(delta);
     this.timeSinceLastShot += delta;
 
     // Recarrega a besta quando a cadência permitir
@@ -406,10 +559,10 @@ export class ShootingSystem {
 
           const enemy = hit.object.userData.enemy;
 
-          if(enemy) {
+          if (enemy) {
             this.enemySystem.damageEnemy(enemy, 1);
           }
-          
+
           this.removeProjectile(i);
           continue;
         }

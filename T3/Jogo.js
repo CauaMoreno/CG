@@ -13,6 +13,7 @@ import { ShootingSystem } from "./ShootingSystem.js";
 import { LightingSystem } from "./LightingSystem.js";
 import { EnemySystem } from "./EnemySystem.js";
 import { ShaderSystem } from "./ShaderSystem.js";
+import { PlayerHealthSystem } from "./PlayerHealthSystem.js";
 
 let scene, renderer, material;
 let mode = 1;
@@ -83,11 +84,13 @@ window.addEventListener("keyup", function (event) {
   movementControls(event.keyCode, false);
 });
 
-// Função pra receber clique e atirar
+// Botão esquerdo: dispara a besta
 window.addEventListener("mousedown", function (event) {
-  if (mode !== 1) return; // Só atira no modo 1
+  if (event.button !== 0) return;
 
-  if(!pointerControls.isLocked) return; // Só atira se o ponteiro estiver travado
+  if (mode !== 1) return;
+
+  if (!pointerControls.isLocked) return;
 
   shootingSystem.shoot();
 });
@@ -141,11 +144,11 @@ function movementControls(key, value) {
       }
       break;
 
-  case 75: // Tecla K
-    if (value) {
-      enemySystem.toggleDefeatAll();
-    }
-    break;
+    case 75: // Tecla K
+      if (value) {
+        enemySystem.toggleDefeatAll();
+      }
+      break;
 
     case 72: // Tecla H
       if (value) {
@@ -199,6 +202,52 @@ collisionSystem.prepare(structures, ground);
 const enemySystem = new EnemySystem(scene, camera1);
 const shootingSystem = new ShootingSystem(scene, camera1, castle, enemySystem);
 const lightingSystem = new LightingSystem(scene, castle, shootingSystem, shaderSystem);
+const playerHealthSystem = new PlayerHealthSystem();
+
+// Recebe o dano dos projéteis inimigos
+enemySystem.onPlayerHit = () => {
+  const shieldActive =
+    shootingSystem.targetWeaponMode === "shield";
+
+  const damage = shieldActive ? 1 : 10;
+
+  playerHealthSystem.takeDamage(damage);
+};
+
+// Tecla G: alterna a invencibilidade
+window.addEventListener("keydown", (event) => {
+  if (event.code === "KeyG" && !event.repeat) {
+    playerHealthSystem.toggleInvincibility();
+  }
+});
+
+// Botão direito: levantar e abaixar o escudo
+window.addEventListener("mousedown", (event) => {
+  if (event.button === 2) {
+    shootingSystem.setShieldActive(true);
+  }
+});
+
+// Soltar o botão direito: retornar à besta
+window.addEventListener("mouseup", (event) => {
+  if (event.button === 2) {
+    shootingSystem.setShieldActive(false);
+  }
+});
+
+// Impede a abertura do menu de contexto ao clicar com o botão direito
+window.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+});
+
+// Garante que o escudo seja abaixado caso a janela perca o foco
+window.addEventListener("blur", () => {
+  shootingSystem.setShieldActive(false);
+});
+
+enemySystem.setProjectileCollisionObjects(castle);
+const lightingSystem = new LightingSystem(scene, castle, shootingSystem);
+
 castle.group.updateMatrixWorld(true);
 const toWorld = (v) => castle.group.localToWorld(v.clone()); // vale mesmo se o castelo for movido/girado
 
@@ -221,6 +270,8 @@ enemySystem.onAltarComplete = () => {
   });
 };
 
+enemySystem.setWorldOctree(collisionSystem.worldOctree);
+
 // Loop Único de Renderização
 const clock = new THREE.Clock();
 
@@ -238,7 +289,7 @@ function render() {
 
   enemySystem.update(delta, camera1.position, camera);
   updateFades(delta);
-  
+
   renderer.render(scene, camera);
 }
 

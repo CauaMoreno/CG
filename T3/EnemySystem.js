@@ -52,12 +52,9 @@ export class EnemySystem {
 
     // Geometria e material compartilhados por todas as chaves
     this.keyGeometry = new THREE.SphereGeometry(0.18, 16, 12);
-    this.keyMaterial = new THREE.MeshPhongMaterial({
-      color: 0x66ffcc,
-      emissive: 0x00ffaa,
-      shininess: 100,
-      specular: 0xffffff,
-    });
+    this.keyColors = [0xe53935, 0x43a047, 0x1e88e5, 0xfdd835];
+    this.carriedColors = [];            // cor de cada chave carregada
+    this.deliveredColors = new Set();   // cores já entregues
 
     this.keysCollected = 0;
     this.pickupDistance = 2.0;
@@ -134,12 +131,9 @@ export class EnemySystem {
       return;
     }
 
-    for (const spawn of this.spawnPoints) {
-      this.createEnemy(
-        spawn.type,
-        new THREE.Vector3(...spawn.position)
-      );
-    }
+    this.spawnPoints.forEach((spawn, i) => {
+      this.createEnemy(spawn.type, new THREE.Vector3(...spawn.position), i);
+    });
 
     this.enemiesSpawned = true; // Marca que os inimigos foram criados
   }
@@ -494,7 +488,7 @@ export class EnemySystem {
 
 
   // Cria um inimigo do tipo especificado na posição fornecida
-  createEnemy(type, position) {
+  createEnemy(type, position, keyIndex = 0) {
     const isOctopus = type === "octopus";
 
     if (!this.models[type]) {
@@ -504,6 +498,7 @@ export class EnemySystem {
 
     const enemy = {
       type,
+      keyIndex,
       group: new THREE.Group(),
 
       hp: isOctopus ? 5 : 3,
@@ -884,7 +879,7 @@ export class EnemySystem {
     }
 
     // Solta uma chave na posição do inimigo
-    this.createKey(enemy.group.position);
+    this.createKey(enemy.group.position, enemy.keyIndex);
   }
 
   // Atalho de teste: derrota todos os inimigos e coleta todas as chaves de uma vez
@@ -907,6 +902,9 @@ export class EnemySystem {
 
     // Garante o total mesmo que algum inimigo nunca tenha sido criado
     this.keysCollected = this.spawnPoints.length - this.deliveredKeys;
+    this.carriedColors = this.spawnPoints
+      .map((_, i) => i)
+      .filter((i) => !this.deliveredColors.has(i));
     this.updateKeyCounter();
   }
 
@@ -924,6 +922,7 @@ export class EnemySystem {
     this.savedState = {
       enemiesSpawned: this.enemiesSpawned,
       keysCollected: this.keysCollected,
+      carriedColors: [...this.carriedColors],
       raycastTargets: [...this.raycastTargets],
       enemies: this.enemies.map((enemy) => ({
         hp: enemy.hp,
@@ -968,6 +967,7 @@ export class EnemySystem {
     });
 
     this.keysCollected = state.keysCollected;
+    this.carriedColors = [...state.carriedColors];
 
     for (let i = 0; i < this.enemies.length; i++) {
       const enemy = this.enemies[i];
@@ -1009,15 +1009,20 @@ export class EnemySystem {
   }
 
   // Sistema de chaves
-  buildKey() {
+  buildKey(colorIndex = 0) {
+    const color = this.keyColors[colorIndex];
     const group = new THREE.Group();
-    group.add(new THREE.Mesh(this.keyGeometry, this.keyMaterial));
-    group.add(new THREE.PointLight(0x00ffaa, 1.5, 4));
+    group.add(new THREE.Mesh(
+      this.keyGeometry,
+      new THREE.MeshPhongMaterial({ color, emissive: color, shininess: 100, specular: 0xffffff }),
+    ));
+    group.add(new THREE.PointLight(color, 1.5, 4));
+    group.userData.colorIndex = colorIndex;
     return group;
   }
 
-  createKey(position) {
-    const group = this.buildKey();
+  createKey(position, colorIndex = 0) {
+    const group = this.buildKey(colorIndex);
     group.position.copy(position);
     group.position.y += 0.5;
     this.scene.add(group);
@@ -1067,6 +1072,7 @@ export class EnemySystem {
     this.keys.splice(index, 1);
 
     this.keysCollected++;
+    this.carriedColors.push(key.group.userData.colorIndex);
 
     this.updateKeyCounter();
 
@@ -1088,12 +1094,11 @@ export class EnemySystem {
       this.keysCollected > 0 ? "flex" : "none";
   }
 
-  // Define onde fica o altar: center (Vector3) e pedestals (topo de cada pedestal, em coordenadas de mundo)
-  setAltar({ center, pedestals, deliverDistance = 7 }) {
+  setAltar({ center, pedestals, colors, deliverDistance = 3.5 }) {
+    if (colors) this.keyColors = colors;
     this.altar = { center, pedestals, deliverDistance };
   }
 
-  // Entrega uma chave por vez quando o jogador, carregando chaves, chega perto do altar
   updateAltar(delta, playerPosition) {
     this.updateAltarKeys(delta);
 
@@ -1102,16 +1107,24 @@ export class EnemySystem {
     this.depositTimer = Math.max(0, this.depositTimer - delta);
     if (this.depositTimer > 0) return;
 
-    const { center, pedestals, deliverDistance } = this.altar;
-    if (this.deliveredKeys >= pedestals.length) return;
-    if (playerPosition.distanceTo(center) > deliverDistance) return;
+    const { pedestals, deliverDistance } = this.altar;
 
-    this.depositKey(playerPosition, pedestals[this.deliveredKeys]);
-    this.depositTimer = 0.5; // intervalo entre chaves, para saírem em sequência
+    // Acha uma chave carregada cujo pedestal (de mesma cor) esteja perto
+    const i = this.carriedColors.findIndex((c) => {
+      const top = pedestals[c];
+      return top && !this.deliveredColors.has(c) &&
+        Math.hypot(playerPosition.x - top.x, playerPosition.z - top.z) <= deliverDistance;
+    });
+    if (i === -1) return;
+
+    const color = this.carriedColors.splice(i, 1)[0];
+    this.deliveredColors.add(color);
+    this.depositKey(playerPosition, pedestals[color], color);
+    this.depositTimer = 0.5;
   }
 
-  depositKey(from, pedestalTop) {
-    const group = this.buildKey();
+  depositKey(from, pedestalTop, colorIndex) {
+    const group = this.buildKey(colorIndex);
     const start = from.clone();
     start.y -= 0.5; // sai da altura do peito, não dos olhos
     group.position.copy(start);

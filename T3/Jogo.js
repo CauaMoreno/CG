@@ -19,6 +19,7 @@ import { SoundSystem } from "./SoundSystem.js";
 
 let scene, renderer, material;
 let mode = 1;
+let gameState = "playing";
 
 let camera, camera1, camera2;
 let controls, orbitControls, pointerControls;
@@ -66,6 +67,7 @@ collisionSystem.debug = true;
 
 // Só trava o ponteiro se o modo atual for o de primeira pessoa (Modo 1)
 renderer.domElement.addEventListener("click", function () {
+  if (gameState !== "playing") return;
   void soundSystem.playBackgroundMusic();
 
   if (mode === 1) {
@@ -91,6 +93,9 @@ window.addEventListener("keyup", function (event) {
 
 // Botão esquerdo: dispara a besta
 window.addEventListener("mousedown", function (event) {
+
+   if (gameState !== "playing") return;
+
   if (event.button !== 0) return;
 
   if (mode !== 1) return;
@@ -101,6 +106,9 @@ window.addEventListener("mousedown", function (event) {
 });
 
 function movementControls(key, value) {
+
+  if (gameState !== "playing") return;
+
   switch (key) {
     case 87: // W
     case 38: // Seta para cima
@@ -217,6 +225,10 @@ const shootingSystem = new ShootingSystem(
 const lightingSystem = new LightingSystem(scene, castle, shootingSystem, shaderSystem);
 const playerHealthSystem = new PlayerHealthSystem();
 
+playerHealthSystem.onPlayerDeath = () => {
+  endGame("dead");
+};
+
 // Recebe o dano dos projéteis inimigos
 enemySystem.onPlayerHit = () => {
   void soundSystem.play("playerHit");
@@ -231,6 +243,7 @@ enemySystem.onPlayerHit = () => {
 
 // Tecla G: alterna a invencibilidade
 window.addEventListener("keydown", (event) => {
+  if (gameState !== "playing") return;
   if (event.code === "KeyG" && !event.repeat) {
     playerHealthSystem.toggleInvincibility();
   }
@@ -238,6 +251,7 @@ window.addEventListener("keydown", (event) => {
 
 // Botão direito: levantar e abaixar o escudo
 window.addEventListener("mousedown", (event) => {
+  if (gameState !== "playing") return;
   if (event.button === 2) {
     shootingSystem.setShieldActive(true);
   }
@@ -287,12 +301,69 @@ enemySystem.onAltarComplete = () => {
 
 enemySystem.setWorldOctree(collisionSystem.worldOctree);
 
+function endGame(result) {
+  // Impede que o jogo seja encerrado mais de uma vez
+  if (gameState !== "playing") return;
+
+  gameState = result;
+
+  // Para a movimentação
+  moveForward = false;
+  moveBackward = false;
+  moveLeft = false;
+  moveRight = false;
+  running = false;
+
+  // Libera o mouse
+  pointerControls.unlock();
+
+  // Esconde a mira
+  crosshair.style.display = "none";
+
+  // Configura a tela final
+  const screen = document.getElementById("game-end-screen");
+  const title = document.getElementById("game-end-title");
+  const message = document.getElementById("game-end-message");
+
+  if (result === "dead") {
+    title.textContent = "VOCÊ MORREU";
+    title.style.color = "#ff3333";
+
+    message.textContent =
+      "Sua jornada chegou ao fim. Nem todos conseguem sobreviver.";
+  }
+
+  if (result === "victory") {
+    title.textContent = "VITÓRIA";
+    title.style.color = "#35df65";
+
+    message.textContent =
+      "Você atravessou o portal e concluiu sua jornada.";
+  }
+
+  screen.style.display = "flex";
+
+  // Esconde a interface de jogo
+  document.getElementById("player-health").style.display = "none";
+
+  const invincibilityLabel =
+    document.getElementById("invincibility-label");
+
+  if (invincibilityLabel) {
+    invincibilityLabel.style.display = "none";
+  }
+}
+
+document.getElementById("restart-button").addEventListener("click", () => {
+  window.location.reload();
+});
+
 // Loop Único de Renderização
 const clock = new THREE.Clock();
 
 function render() {
   requestAnimationFrame(render);
-  const delta =  Math.min(clock.getDelta(), 1 / 30);
+  const delta = Math.min(clock.getDelta(), 1 / 30);
   shaderSystem.update();
   if (mode === 1) {
     moveAnimate(delta);

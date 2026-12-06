@@ -11,6 +11,26 @@ export class ShootingSystem {
 
     this.projectiles = []; // Vetor para armazenar os projéteis ativos
 
+    // Posição original da besta
+    this.crossbowPosition = new THREE.Vector3(
+      0.35, -0.30, -0.65
+    );
+
+    // Posição da besta quando guardada
+    this.crossbowHiddenPosition = new THREE.Vector3(
+      0.65, -1.1, -0.45
+    );
+
+    // Posição do escudo em primeira pessoa
+    this.shieldPosition = new THREE.Vector3(
+      -0.15, -0.60, -0.75
+    );
+
+    // Posição do escudo quando guardado
+    this.shieldHiddenPosition = new THREE.Vector3(
+      -0.75, -1.2, -0.45
+    );
+
     // Configurações dos disparos
     this.projectileSpeed = 60;
     this.maxDistance = 100;
@@ -26,26 +46,6 @@ export class ShootingSystem {
     this.targetWeaponMode = "crossbow";
 
     this.weaponTransitionSpeed = 8;
-
-    // Posição original da besta
-    this.crossbowPosition = new THREE.Vector3(
-      0.35, -0.30, -0.65
-    );
-
-    // Posição da besta quando guardada
-    this.crossbowHiddenPosition = new THREE.Vector3(
-      0.65, -1.1, -0.45
-    );
-
-    // Posição do escudo em primeira pessoa
-    this.shieldPosition = new THREE.Vector3(
-      -0.45, -0.05, -0.75
-    );
-
-    // Posição do escudo quando guardado
-    this.shieldHiddenPosition = new THREE.Vector3(
-      -0.75, -1.2, -0.45
-    );
 
     this.shield = null;
     this.shieldLoaded = false;
@@ -103,6 +103,9 @@ export class ShootingSystem {
       const center = scaledBox.getCenter(new THREE.Vector3());
 
       model.position.sub(center);
+
+      // Corrige a orientação do escudo
+      model.rotation.y = Math.PI;
 
       this.shield.add(model);
 
@@ -500,7 +503,7 @@ export class ShootingSystem {
 
   // Atualiza a posição dos projéteis e verifica colisões
   update(delta) {
-    
+
     // Atualiza a animação de troca das armas
     this.updateWeaponTransition(delta);
     this.timeSinceLastShot += delta;

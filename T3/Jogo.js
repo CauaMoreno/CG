@@ -255,6 +255,7 @@ const toWorld = (v) => castle.group.localToWorld(v.clone()); // vale mesmo se o 
 enemySystem.setAltar({
   center: toWorld(new THREE.Vector3(0, 0, 0)),
   pedestals: castle.pedestals.map(toWorld),
+  colors: castle.pedestalColors,
 });
 
 enemySystem.onAltarComplete = () => {

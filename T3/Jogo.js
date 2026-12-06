@@ -21,6 +21,11 @@ let scene, renderer, material;
 let mode = 1;
 let gameState = "playing";
 
+let portalOpen = false;
+let portalCenter = null;
+const PORTAL_RADIUS = 6;
+const PORTAL_TRIGGER_Y = -3;
+
 let camera, camera1, camera2;
 let controls, orbitControls, pointerControls;
 const crosshair = document.getElementById("crosshair");
@@ -295,6 +300,10 @@ enemySystem.onAltarComplete = () => {
       castle.altarObjects.forEach((o) => castle.remove(o));
       keyGroups.forEach((g) => scene.remove(g));
       enemySystem.altarKeys.length = 0;
+
+      // Portal aberto: a partir daqui, cair nele encerra o jogo
+      portalCenter = toWorld(new THREE.Vector3(0, 0, 0));
+      portalOpen = true;
     },
   });
 };
@@ -358,6 +367,19 @@ document.getElementById("restart-button").addEventListener("click", () => {
   window.location.reload();
 });
 
+function checkPortal() {
+  if (!portalOpen || gameState !== "playing") return;
+
+  const p = camera1.position;
+  const dx = p.x - portalCenter.x;
+  const dz = p.z - portalCenter.z;
+  const insideArea = Math.hypot(dx, dz) <= PORTAL_RADIUS;
+
+  if (insideArea && p.y < PORTAL_TRIGGER_Y) {
+    endGame("victory");
+  }
+}
+
 // Loop Único de Renderização
 const clock = new THREE.Clock();
 
@@ -369,6 +391,7 @@ function render() {
     moveAnimate(delta);
     animateDoors(castle.doors, camera.position, delta, soundSystem);
     shootingSystem.update(delta);
+    checkPortal();
   } else if (mode === 2) {
     orbitControls.update();
   }

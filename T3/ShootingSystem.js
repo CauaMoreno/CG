@@ -309,30 +309,38 @@ export class ShootingSystem {
     );
 
     // Corda do arco
+    this.stringOriginalCenter = new THREE.Vector3(0, 0.15, 0.235);
+    this.stringCurrentCenter = this.stringOriginalCenter.clone();
+
     const stringGeometry = new THREE.BufferGeometry();
 
-    // Pontos da corda
     const stringPoints = [
-      // Parafuso esquerdo
       new THREE.Vector3(-0.39, 0.085, -0.34),
-
-      // Encontro com a parte traseira do dardo
-      new THREE.Vector3(0, 0.15, 0.235),
-
-      // Parafuso direito
+      this.stringCurrentCenter.clone(),
       new THREE.Vector3(0.39, 0.085, -0.34)
     ];
 
     stringGeometry.setFromPoints(stringPoints);
 
-    const bowString = new THREE.Line(
+    // Permite atualizar os vértices da corda
+    stringGeometry.attributes.position.setUsage(
+      THREE.DynamicDrawUsage
+    );
+
+    this.bowString = new THREE.Line(
       stringGeometry,
-      new THREE.MeshLambertMaterial({
+      new THREE.LineBasicMaterial({
         color: 0xd6c5a0
       })
     );
 
-    this.weapon.add(bowString);
+    this.weapon.add(this.bowString);
+
+    // Estado da animação da corda
+    this.stringFollowDart = null;
+    this.stringFollowTimer = 0;
+    this.stringFollowDuration = 0.03;
+    this.stringReturning = false;
 
     const screwGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.015, 12);
     fitUVs(screwGeo, METAL_TILE);
@@ -360,13 +368,13 @@ export class ShootingSystem {
         color: 0x49301e,
         roughness: 0.8
       }),
-      
+
       metal: new THREE.MeshLambertMaterial({
         color: 0x9ca5aa,
         metalness: 0.9,
         roughness: 0.25
       }),
-      
+
       feather: new THREE.MeshLambertMaterial({
         color: 0x7a1414,
         side: THREE.DoubleSide,
@@ -454,6 +462,67 @@ export class ShootingSystem {
     this.isLoaded = true;
   }
 
+  updateBowString(delta) {
+    const positionAttribute =
+      this.bowString.geometry.attributes.position;
+
+    // Enquanto estiver acompanhando o dardo
+    if (this.stringFollowDart) {
+      this.stringFollowTimer += delta;
+
+      if (this.stringFollowTimer < this.stringFollowDuration) {
+        // Posição da parte traseira do dardo no mundo
+        const dartTailWorld = this.stringFollowDart.localToWorld(
+          new THREE.Vector3(0, 0, 0.27)
+        );
+
+        // Converte para o espaço local da besta
+        const dartTailLocal = this.weapon.worldToLocal(
+          dartTailWorld
+        );
+
+        this.stringCurrentCenter.copy(dartTailLocal);
+      } else {
+        // Termina o acompanhamento e começa o retorno
+        this.stringFollowDart = null;
+        this.stringReturning = true;
+      }
+    }
+
+    // Retorna a corda à posição original suavemente
+    if (this.stringReturning) {
+      const alpha = 1 - Math.exp(-18 * delta);
+
+      this.stringCurrentCenter.lerp(
+        this.stringOriginalCenter,
+        alpha
+      );
+
+      if (
+        this.stringCurrentCenter.distanceTo(
+          this.stringOriginalCenter
+        ) < 0.001
+      ) {
+        this.stringCurrentCenter.copy(
+          this.stringOriginalCenter
+        );
+
+        this.stringReturning = false;
+      }
+    }
+
+    // Atualiza somente o ponto central da corda
+    positionAttribute.setXYZ(
+      1,
+      this.stringCurrentCenter.x,
+      this.stringCurrentCenter.y,
+      this.stringCurrentCenter.z
+    );
+
+    positionAttribute.needsUpdate = true;
+    this.bowString.geometry.computeBoundingSphere();
+  }
+
   // Função para disparar o dardo
   shoot() {
     // Não permite disparar enquanto o escudo estiver selecionado
@@ -506,6 +575,11 @@ export class ShootingSystem {
     dart.userData.distanceTraveled = 0;
 
     this.projectiles.push(dart);
+
+    // Faz a corda acompanhar a traseira do dardo
+    this.stringFollowDart = dart;
+    this.stringFollowTimer = 0;
+    this.stringReturning = false;
   }
 
   // Atualiza a posição dos projéteis e verifica colisões
@@ -513,6 +587,7 @@ export class ShootingSystem {
 
     // Atualiza a animação de troca das armas
     this.updateWeaponTransition(delta);
+    this.updateBowString(delta);
     this.timeSinceLastShot += delta;
 
     // Recarrega a besta quando a cadência permitir

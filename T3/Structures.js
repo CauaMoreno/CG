@@ -3,6 +3,8 @@ import { CSG } from "../libs/other/CSGMesh.js";
 import * as THREE from "three";
 import { createWater } from "./assets/shaders/water/waterEffect.js";
 import { createFire } from "./assets/shaders/fire/fireEffect.js";
+import { GLTFLoader } from "../build/jsm/loaders/GLTFLoader.js";
+
 
 // ============================================================
 // MATERIAIS
@@ -1548,10 +1550,10 @@ export async function createGround(scene, shaderSystem, castle) {
 
   // Terra firme: quadrado grande com um furo para o fosso
   const land = new THREE.Shape();
-  land.moveTo(-250, -250);
-  land.lineTo(250, -250);
-  land.lineTo(250, 250);
-  land.lineTo(-250, 250);
+  land.moveTo(-300, -300);
+  land.lineTo(300, -300);
+  land.lineTo(300, 300);
+  land.lineTo(-300, 300);
   land.closePath();
   land.holes.push(roundedRectPath(new THREE.Path(), minX, maxX, minZ, maxZ, 14));
 
@@ -1583,12 +1585,108 @@ export async function createGround(scene, shaderSystem, castle) {
   });
   colliderGeo.rotateX(Math.PI / 2);
 
+
+  // ----------------------------------------------------------
+  // Caminho ao redor do fosso, ligado ao fim da ponte
+  // ----------------------------------------------------------
+  const PATH_GAP = 2;      // faixa de grama entre o fosso e o caminho
+  const PATH_WIDTH = 4;    // largura do caminho (igual à da ponte)
+  const PATH_THICK = 0.03; // espessura; o topo fica um pouco acima da grama
+  const R = 14;            // raio dos cantos do fosso (o mesmo usado em land.holes)
+
+  const d1 = PATH_GAP;
+  const d2 = PATH_GAP + PATH_WIDTH;
+
+  // Anel: contorno externo com furo interno, ambos paralelos ao fosso
+  const ring = roundedRectPath(
+    new THREE.Shape(),
+    minX - d2, maxX + d2, minZ - d2, maxZ + d2, R + d2,
+  );
+  ring.holes.push(
+    roundedRectPath(new THREE.Path(), minX - d1, maxX + d1, minZ - d1, maxZ + d1, R + d1),
+  );
+
+  const ringGeo = new THREE.ExtrudeGeometry(ring, {
+    depth: PATH_THICK,
+    bevelEnabled: false,
+    curveSegments: 24,
+  });
+  ringGeo.rotateX(Math.PI / 2);
+  ringGeo.translate(0, PATH_THICK, 0); // topo em y = PATH_THICK
+  fitUVs(ringGeo, tileOf(materialPonte));
+
+  // Trecho que liga a ponte (x = 0, z = minZ) ao anel (z = minZ - d1)
+  const linkShape = new THREE.Shape();
+  linkShape.moveTo(-2, minZ - d1);
+  linkShape.lineTo(2, minZ - d1);
+  linkShape.lineTo(2, minZ);
+  linkShape.lineTo(-2, minZ);
+  linkShape.closePath();
+
+  const linkGeo = new THREE.ExtrudeGeometry(linkShape, {
+    depth: PATH_THICK,
+    bevelEnabled: false,
+  });
+  linkGeo.rotateX(Math.PI / 2);
+  linkGeo.translate(0, PATH_THICK, 0);
+  fitUVs(linkGeo, tileOf(materialPonte));
+
+  // Filhos do terreno: herdam posição e rotação do castelo
+  terrain.add(new THREE.Mesh(ringGeo, materialPonte));
+  terrain.add(new THREE.Mesh(linkGeo, materialPonte));
+
+
   const ground = new THREE.Mesh(colliderGeo, materialInvisivel);
   ground.position.copy(castle.group.position);
   ground.rotation.y = castle.group.rotation.y;
   scene.add(ground);
-
   return ground;
+}
+
+export async function createTrees(
+  scene,
+  castle,
+  { scale = 1, distance = 10, perSide = 5 } = {},
+) {
+  const { halfW, halfD } = castle.dimensions;
+
+  // Fora do fosso e do caminho (6) + distância extra
+  const off = 6 + distance;
+  const minX = -halfW - 40 - off;
+  const maxX = halfW + 40 + off;
+  const minZ = -4.2 * halfD - off;
+  const maxZ = 3 * halfD + off;
+
+  const loader = new GLTFLoader();
+  const models = await Promise.all(
+    ["./Models/tree1.glb", "./Models/tree2.glb"].map((p) => loader.loadAsync(p)),
+  );
+
+  // Grupo com a mesma posição e rotação do castelo
+  const forest = new THREE.Group();
+  forest.position.copy(castle.group.position);
+  forest.rotation.y = castle.group.rotation.y;
+  scene.add(forest);
+
+  // Cada lado: ponto inicial e final
+  const sides = [
+    [[minX, minZ], [maxX, minZ]], // norte
+    [[minX, maxZ], [maxX, maxZ]], // sul
+    [[minX, minZ], [minX, maxZ]], // oeste
+    [[maxX, minZ], [maxX, maxZ]], // leste
+  ];
+
+  for (const [[x0, z0], [x1, z1]] of sides) {
+    for (let i = 0; i < perSide; i++) {
+      const t = (i + 0.5) / perSide; // distribui igualmente, longe dos cantos
+      const tree = models[i % models.length].scene.clone();
+      tree.position.set(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t);
+      tree.scale.setScalar(scale);
+      forest.add(tree);
+    }
+  }
+
+  return forest;
 }
 
 export async function createTorch(

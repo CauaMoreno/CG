@@ -6,7 +6,7 @@ import {
   setDefaultMaterial,
   onWindowResize,
 } from "../libs/util/util.js";
-import { createGround, createCastle, createCastleTorches } from "./Structures.js";
+import { createGround, createCastle, createCastleTorches, createTrees } from "./Structures.js";
 import { CollisionSystem } from "./CollisionSystem.js";
 import { animateDoors, fadeOut, updateFades } from "./Animations.js";
 import { ShootingSystem } from "./ShootingSystem.js";
@@ -200,6 +200,7 @@ window.addEventListener(
 const shaderSystem = new ShaderSystem(scene);
 const castle = createCastle(scene, new THREE.Vector3(0, 1, 0));
 const ground = await createGround(scene, shaderSystem, castle);
+const florest = await createTrees(scene, castle);
 const structures = [castle];
 await createCastleTorches(castle, shaderSystem);
 shaderSystem.add(await createSky(scene));

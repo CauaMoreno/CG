@@ -31,7 +31,7 @@ const PRESETS = {
     grama:    { map: T + 'grama.jpg',    normalMap: T + 'grama_normal.jpg',    normalScale: 0.5, mirrored: true },
     metal:    { map: T + 'metal.jpg',    normalMap: T + 'metal_normal.jpg',    normalScale: 0.5 },
     fabric:   { map: T + 'fabric.jpg',    normalMap: T + 'fabric_normal.jpg',    normalScale: new THREE.Vector2(2.5, 2.5) },
-    pedestalFace: { map: T + 'runa.jpg', normalMap: T + 'runa_normal.jpg',     normalScale: 1.0 },
+    slime:    { map: T + 'slime.jpg'},
 };
 
 function applyPreset(material, preset, extra = {}) {
@@ -56,6 +56,7 @@ export const applyConcreto  = (m, extra) => applyPreset(m, PRESETS.concreto, ext
 export const applyPortal  = (m, extra) => applyPreset(m, PRESETS.portal, extra);
 export const applyMetal  = (m, extra) => applyPreset(m, PRESETS.metal, extra);
 export const applyFabric  = (m, extra) => applyPreset(m, PRESETS.fabric, extra);
+export const applySlime  = (m, extra) => applyPreset(m, PRESETS.slime, extra);
 
 // Pedestal: textura neutra tingida com a cor da chave
 export function createPedestalFaceMaterial(keyColor) {

@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "../build/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "../build/jsm/utils/SkeletonUtils.js";
 import { Capsule } from "../build/jsm/math/Capsule.js";
+import { fitUVs, applySlime } from "./Textures.js";
 
 export class EnemySystem {
   constructor(scene, camera, spawnPoints = null, soundSystem = null) {
@@ -23,12 +24,16 @@ export class EnemySystem {
     this.projectiles = [];
 
     this.projectileGeometry = new THREE.SphereGeometry(0.12, 12, 8);
+    fitUVs(this.projectileGeometry, 0.25);
 
     this.projectileMaterial = new THREE.MeshLambertMaterial({
-      color: 0xff3838,
-      emissive: 0xff0000,
-      emissiveIntensity: 2.5
+      color: 'white',
+      emissive: 0x888888,
+      emissiveIntensity: 0
     });
+    applySlime(this.projectileMaterial);
+
+
 
     // Objetos que bloqueiam os projéteis inimigos
     this.projectileCollisionObjects = [];
@@ -294,6 +299,9 @@ export class EnemySystem {
       this.projectileMaterial
     );
 
+    this.projectileMaterial.color.set(enemy.lightColor);
+    this.projectileMaterial.emissive.set(enemy.lightColor);
+
     projectile.castShadow = false;
 
     // Origem aproximada na altura do corpo do inimigo
@@ -526,7 +534,7 @@ export class EnemySystem {
 
       light: null,
       baseLightIntensity: 50,
-      lightColor: isOctopus ? 0x32dfff : 0xff3838,
+      lightColor: isOctopus ? '#800080' : '#77ff00',
 
       healthBar: null,
       healthFill: null,

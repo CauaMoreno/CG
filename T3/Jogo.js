@@ -6,12 +6,13 @@ import {
   setDefaultMaterial,
   onWindowResize,
 } from "../libs/util/util.js";
-import { createGround, createCastle } from "./Structures.js";
+import { createGround, createCastle, createCastleTorches } from "./Structures.js";
 import { CollisionSystem } from "./CollisionSystem.js";
 import { animateDoors, fadeOut, updateFades } from "./Animations.js";
 import { ShootingSystem } from "./ShootingSystem.js";
 import { LightingSystem } from "./LightingSystem.js";
 import { EnemySystem } from "./EnemySystem.js";
+import { ShaderSystem } from "./ShaderSystem.js";
 import { PlayerHealthSystem } from "./PlayerHealthSystem.js";
 
 let scene, renderer, material;
@@ -189,17 +190,18 @@ window.addEventListener(
   false
 );
 
-const ground = createGround(scene);
-const castle = createCastle(scene, new THREE.Vector3(0, 1, 0));
-const structures = [castle];
 
+
+const shaderSystem = new ShaderSystem(scene);
+const castle = createCastle(scene, new THREE.Vector3(0, 1, 0));
+const ground = await createGround(scene, shaderSystem, castle);
+const structures = [castle];
+await createCastleTorches(castle, shaderSystem);
 collisionSystem.prepare(structures, ground);
 
 const enemySystem = new EnemySystem(scene, camera1);
-
 const shootingSystem = new ShootingSystem(scene, camera1, castle, enemySystem);
-
-// Sistema de vida do jogador
+const lightingSystem = new LightingSystem(scene, castle, shootingSystem, shaderSystem);
 const playerHealthSystem = new PlayerHealthSystem();
 
 // Recebe o dano dos projéteis inimigos
@@ -275,8 +277,8 @@ const clock = new THREE.Clock();
 
 function render() {
   requestAnimationFrame(render);
-  const delta = Math.min(clock.getDelta(), 1 / 30);
-
+  const delta =  Math.min(clock.getDelta(), 1 / 30);
+  shaderSystem.update();
   if (mode === 1) {
     moveAnimate(delta);
     animateDoors(castle.doors, camera.position, delta);

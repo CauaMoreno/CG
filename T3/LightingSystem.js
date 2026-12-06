@@ -1,10 +1,11 @@
 import * as THREE from "three";
 
 export class LightingSystem {
-  constructor(scene, castle, shootingSystem) {
+  constructor(scene, castle, shootingSystem, shaderSystem) {
     this.scene = scene;
     this.castle = castle;
     this.shootingSystem = shootingSystem;
+    this.shaderSystem = shaderSystem;
     this.lighting = "day"; // Estado inicial da iluminação
 
     this.fillLight = null;
@@ -139,6 +140,7 @@ export class LightingSystem {
     this.scene.add(this.ambientLight);
 
     this.scene.background = new THREE.Color(0x87ceeb);
+    this.shaderSystem.setLight(dir, this.castle.light.color, 0.45);
   }
 
   // 18h: Lua (~50° de elevação), luz azulada e mais fraca
@@ -151,5 +153,6 @@ export class LightingSystem {
     this.scene.add(this.ambientLight);
 
     this.scene.background = new THREE.Color(0x0a0f24);
+    this.shaderSystem.setLight(dir, this.castle.light.color, 0.2);
   }
 }

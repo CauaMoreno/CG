@@ -195,6 +195,31 @@ collisionSystem.prepare(structures, ground);
 const enemySystem = new EnemySystem(scene, camera1);
 
 const shootingSystem = new ShootingSystem(scene, camera1, castle, enemySystem);
+
+// Botão direito: levantar e abaixar o escudo
+window.addEventListener("mousedown", (event) => {
+  if (event.button === 2) {
+    shootingSystem.setShieldActive(true);
+  }
+});
+
+// Soltar o botão direito: retornar à besta
+window.addEventListener("mouseup", (event) => {
+  if (event.button === 2) {
+    shootingSystem.setShieldActive(false);
+  }
+});
+
+// Impede a abertura do menu de contexto ao clicar com o botão direito
+window.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+});
+
+// Garante que o escudo seja abaixado caso a janela perca o foco
+window.addEventListener("blur", () => {
+  shootingSystem.setShieldActive(false);
+});
+
 enemySystem.setProjectileCollisionObjects(castle);
 const lightingSystem = new LightingSystem(scene, castle, shootingSystem);
 

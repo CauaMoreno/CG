@@ -8,6 +8,7 @@
    <link rel="stylesheet" href="../html/resources/default.css">
    <meta name="viewport" content="width=device-width, initial-scale=1">
 
+   <link rel="preload" as="image" href="assets/loading_background.png">
    <style>
       #game-end-screen {
          position: fixed;
@@ -206,10 +207,106 @@
       #key-icon {
          font-size: 26px;
       }
+
+      #loading-screen {
+         position: fixed;
+         inset: 0;
+         overflow: hidden;
+         background: #1f2a12;
+         z-index: 3000;
+         transition: opacity 0.6s ease;
+      }
+
+      #loading-screen.hidden {
+         opacity: 0;
+         pointer-events: none;
+      }
+
+      /* Palco com a proporção da imagem (1672x941), preenchendo a tela como "cover".
+         Texto e barra são posicionados em % do palco, então acompanham a imagem em qualquer tela. */
+      #loading-stage {
+         --w: max(100vw, 177.68vh);
+         --cream: #ece0bc;
+         --dark: #25221d;
+
+         position: absolute;
+         left: 50%;
+         top: 50%;
+         width: var(--w);
+         aspect-ratio: 1672 / 941;
+         transform: translate(-50%, -50%);
+         background: url("assets/loading_background.png") center / 100% 100% no-repeat;
+         font-family: "Courier New", Courier, "Lucida Console", monospace;
+      }
+
+      #loading-status {
+         position: absolute;
+         left: 0;
+         width: 100%;
+         top: 75.1%;
+         transform: translateY(-50%);
+         margin: 0;
+         text-align: center;
+         font-size: calc(var(--w) * 0.038);
+         font-weight: 700;
+         line-height: 1;
+         letter-spacing: 0.02em;
+         color: var(--cream);
+         text-shadow: 0 0.05em 0 rgba(20, 18, 8, 0.6), 0 0 0.3em rgba(0, 0, 0, 0.35);
+      }
+
+      #loading-bar,
+      #start-button {
+         position: absolute;
+         left: 36%;
+         top: 79.5%;
+         width: 28%;
+         height: 5.42%;
+         box-sizing: border-box;
+         border: calc(var(--w) * 0.0036) solid var(--cream);
+         border-radius: calc(var(--w) * 0.002);
+         background: var(--dark);
+      }
+
+      #loading-bar {
+         padding: calc(var(--w) * 0.0036);
+      }
+
+      #loading-bar-fill {
+         width: 0%;
+         height: 100%;
+         background: var(--cream);
+         transition: width 0.25s ease;
+      }
+
+      #start-button {
+         display: none;
+         padding: 0;
+         cursor: pointer;
+         font: inherit;
+         font-weight: 700;
+         font-size: calc(var(--w) * 0.024);
+         letter-spacing: 0.15em;
+         color: var(--cream);
+         transition: background 0.2s, color 0.2s;
+      }
+
+      #start-button:hover {
+         background: var(--cream);
+         color: var(--dark);
+      }
    </style>
 </head>
 
 <body>
+
+   <div id="loading-screen">
+      <div id="loading-stage">
+         <div id="loading-bar"><div id="loading-bar-fill"></div></div>
+         <p id="loading-status">Carregando… 0%</p>
+         <button id="start-button">JOGAR</button>
+      </div>
+   </div>
 
    <div id="crosshair">
       <div class="crosshair-line top"></div>
@@ -245,7 +342,64 @@
       </script>
 
    <div id="webgl-output">
-      <script type="module" src="Jogo.js"></script>
+
+   <script type="module">
+         import * as THREE from "three";
+
+         const screen = document.getElementById("loading-screen");
+         const fill = document.getElementById("loading-bar-fill");
+         const status = document.getElementById("loading-status");
+         const bar = document.getElementById("loading-bar");
+         const button = document.getElementById("start-button");
+
+         let progress = 0;
+         let ready = false;
+         let windowLoaded = false;
+         let settleTimer = null;
+
+         // A barra nunca volta para trás (o total de itens cresce durante o carregamento)
+         const setProgress = (p) => {
+            progress = Math.max(progress, Math.min(p, 0.95));
+            fill.style.width = `${Math.round(progress * 100)}%`;
+         };
+
+         const finish = () => {
+            if (ready) return;
+            ready = true;
+            fill.style.width = "100%";
+            status.textContent = "Ready!";
+            bar.style.display = "none";
+            button.style.display = "block";
+         };
+
+         // Libera quando a fila de carregamento fica parada por 0,8 s e a página terminou de carregar
+         const settle = () => {
+            clearTimeout(settleTimer);
+            settleTimer = setTimeout(() => {
+               if (windowLoaded) finish();
+            }, 800);
+         };
+
+         const manager = THREE.DefaultLoadingManager;
+         manager.onStart = () => clearTimeout(settleTimer);
+         manager.onProgress = (url, loaded, total) => setProgress(loaded / total);
+         manager.onLoad = settle;
+
+         window.addEventListener("load", () => {
+            windowLoaded = true;
+            settle();
+         });
+
+         // Sinal explícito opcional, enviado pelo próprio jogo
+         window.addEventListener("game-ready", finish);
+
+         button.addEventListener("click", () => {
+            screen.classList.add("hidden");
+            setTimeout(() => screen.remove(), 600);
+            window.dispatchEvent(new Event("game-start"));
+         });
+   </script>
+   <script type="module" src="Jogo.js"></script>
    </div>
 </body>
 

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Water } from "./water.js";
+import { Water } from "./Water.js";
 
 export async function createWater(
   scene,

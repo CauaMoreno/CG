@@ -6,15 +6,25 @@ import {
   setDefaultMaterial,
   onWindowResize,
 } from "../libs/util/util.js";
-import { createGround, createCastle } from "./Structures.js";
+import { createGround, createCastle, createCastleTorches, createTrees } from "./Structures.js";
 import { CollisionSystem } from "./CollisionSystem.js";
 import { animateDoors, fadeOut, updateFades } from "./Animations.js";
 import { ShootingSystem } from "./ShootingSystem.js";
 import { LightingSystem } from "./LightingSystem.js";
 import { EnemySystem } from "./EnemySystem.js";
+import { ShaderSystem } from "./ShaderSystem.js";
+import { PlayerHealthSystem } from "./PlayerHealthSystem.js";
+import { createSky } from "./assets/shaders/sky/skyEffect.js";
+import { SoundSystem } from "./SoundSystem.js";
 
 let scene, renderer, material;
 let mode = 1;
+let gameState = "playing";
+
+let portalOpen = false;
+let portalCenter = null;
+const PORTAL_RADIUS = 6;
+const PORTAL_TRIGGER_Y = -3;
 
 let camera, camera1, camera2;
 let controls, orbitControls, pointerControls;
@@ -37,6 +47,7 @@ camera1.position.set(0, 10, -100);
 camera1.lookAt(new THREE.Vector3(0, 0, 0));
 
 scene.add(camera1);
+const soundSystem = new SoundSystem(camera1);
 
 // Câmera 2 (Modo Espectador / Órbita)
 camera2 = new THREE.PerspectiveCamera(
@@ -61,6 +72,9 @@ collisionSystem.debug = true;
 
 // Só trava o ponteiro se o modo atual for o de primeira pessoa (Modo 1)
 renderer.domElement.addEventListener("click", function () {
+  if (gameState !== "playing") return;
+  void soundSystem.playBackgroundMusic();
+
   if (mode === 1) {
     pointerControls.lock();
   }
@@ -82,16 +96,24 @@ window.addEventListener("keyup", function (event) {
   movementControls(event.keyCode, false);
 });
 
-// Função pra receber clique e atirar
+// Botão esquerdo: dispara a besta
 window.addEventListener("mousedown", function (event) {
-  if (mode !== 1) return; // Só atira no modo 1
 
-  if(!pointerControls.isLocked) return; // Só atira se o ponteiro estiver travado
+   if (gameState !== "playing") return;
+
+  if (event.button !== 0) return;
+
+  if (mode !== 1) return;
+
+  if (!pointerControls.isLocked) return;
 
   shootingSystem.shoot();
 });
 
 function movementControls(key, value) {
+
+  if (gameState !== "playing") return;
+
   switch (key) {
     case 87: // W
     case 38: // Seta para cima
@@ -140,11 +162,11 @@ function movementControls(key, value) {
       }
       break;
 
-  case 75: // Tecla K
-    if (value) {
-      enemySystem.toggleDefeatAll();
-    }
-    break;
+    case 75: // Tecla K
+      if (value) {
+        enemySystem.toggleDefeatAll();
+      }
+      break;
 
     case 72: // Tecla H
       if (value) {
@@ -186,16 +208,78 @@ window.addEventListener(
   false
 );
 
-const ground = createGround(scene);
-const castle = createCastle(scene, new THREE.Vector3(0, 1, 0));
-const structures = [castle];
 
+
+const shaderSystem = new ShaderSystem(scene);
+const castle = createCastle(scene, new THREE.Vector3(0, 1, 0));
+const ground = await createGround(scene, shaderSystem, castle);
+const florest = await createTrees(scene, castle);
+const structures = [castle];
+await createCastleTorches(castle, shaderSystem);
+shaderSystem.add(await createSky(scene));
 collisionSystem.prepare(structures, ground);
 
-const enemySystem = new EnemySystem(scene, camera1);
+const enemySystem = new EnemySystem(scene, camera1, null, soundSystem);
+const shootingSystem = new ShootingSystem(
+  scene,
+  camera1,
+  castle,
+  enemySystem,
+  soundSystem
+);
+const lightingSystem = new LightingSystem(scene, castle, shootingSystem, shaderSystem);
+const playerHealthSystem = new PlayerHealthSystem();
 
-const shootingSystem = new ShootingSystem(scene, camera1, castle, enemySystem);
-const lightingSystem = new LightingSystem(scene, castle, shootingSystem);
+playerHealthSystem.onPlayerDeath = () => {
+  endGame("dead");
+};
+
+// Recebe o dano dos projéteis inimigos
+enemySystem.onPlayerHit = () => {
+  void soundSystem.play("playerHit");
+
+  const shieldActive =
+    shootingSystem.targetWeaponMode === "shield";
+
+  const damage = shieldActive ? 1 : 10;
+
+  playerHealthSystem.takeDamage(damage);
+};
+
+// Tecla G: alterna a invencibilidade
+window.addEventListener("keydown", (event) => {
+  if (gameState !== "playing") return;
+  if (event.code === "KeyG" && !event.repeat) {
+    playerHealthSystem.toggleInvincibility();
+  }
+});
+
+// Botão direito: levantar e abaixar o escudo
+window.addEventListener("mousedown", (event) => {
+  if (gameState !== "playing") return;
+  if (event.button === 2) {
+    shootingSystem.setShieldActive(true);
+  }
+});
+
+// Soltar o botão direito: retornar à besta
+window.addEventListener("mouseup", (event) => {
+  if (event.button === 2) {
+    shootingSystem.setShieldActive(false);
+  }
+});
+
+// Impede a abertura do menu de contexto ao clicar com o botão direito
+window.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+});
+
+// Garante que o escudo seja abaixado caso a janela perca o foco
+window.addEventListener("blur", () => {
+  shootingSystem.setShieldActive(false);
+});
+
+enemySystem.setProjectileCollisionObjects(castle);
 
 castle.group.updateMatrixWorld(true);
 const toWorld = (v) => castle.group.localToWorld(v.clone()); // vale mesmo se o castelo for movido/girado
@@ -203,6 +287,7 @@ const toWorld = (v) => castle.group.localToWorld(v.clone()); // vale mesmo se o 
 enemySystem.setAltar({
   center: toWorld(new THREE.Vector3(0, 0, 0)),
   pedestals: castle.pedestals.map(toWorld),
+  colors: castle.pedestalColors,
 });
 
 enemySystem.onAltarComplete = () => {
@@ -215,28 +300,105 @@ enemySystem.onAltarComplete = () => {
       castle.altarObjects.forEach((o) => castle.remove(o));
       keyGroups.forEach((g) => scene.remove(g));
       enemySystem.altarKeys.length = 0;
+
+      // Portal aberto: a partir daqui, cair nele encerra o jogo
+      portalCenter = toWorld(new THREE.Vector3(0, 0, 0));
+      portalOpen = true;
     },
   });
 };
+
+enemySystem.setWorldOctree(collisionSystem.worldOctree);
+
+function endGame(result) {
+  // Impede que o jogo seja encerrado mais de uma vez
+  if (gameState !== "playing") return;
+
+  gameState = result;
+
+  // Para a movimentação
+  moveForward = false;
+  moveBackward = false;
+  moveLeft = false;
+  moveRight = false;
+  running = false;
+
+  // Libera o mouse
+  pointerControls.unlock();
+
+  // Esconde a mira
+  crosshair.style.display = "none";
+
+  // Configura a tela final
+  const screen = document.getElementById("game-end-screen");
+  const title = document.getElementById("game-end-title");
+  const message = document.getElementById("game-end-message");
+
+  if (result === "dead") {
+    title.textContent = "VOCÊ MORREU";
+    title.style.color = "#ff3333";
+
+    message.textContent =
+      "Sua jornada chegou ao fim. Nem todos conseguem sobreviver.";
+  }
+
+  if (result === "victory") {
+    title.textContent = "VITÓRIA";
+    title.style.color = "#35df65";
+
+    message.textContent =
+      "Você atravessou o portal e concluiu sua jornada.";
+  }
+
+  screen.style.display = "flex";
+
+  // Esconde a interface de jogo
+  document.getElementById("player-health").style.display = "none";
+
+  const invincibilityLabel =
+    document.getElementById("invincibility-label");
+
+  if (invincibilityLabel) {
+    invincibilityLabel.style.display = "none";
+  }
+}
+
+document.getElementById("restart-button").addEventListener("click", () => {
+  window.location.reload();
+});
+
+function checkPortal() {
+  if (!portalOpen || gameState !== "playing") return;
+
+  const p = camera1.position;
+  const dx = p.x - portalCenter.x;
+  const dz = p.z - portalCenter.z;
+  const insideArea = Math.hypot(dx, dz) <= PORTAL_RADIUS;
+
+  if (insideArea && p.y < PORTAL_TRIGGER_Y) {
+    endGame("victory");
+  }
+}
 
 // Loop Único de Renderização
 const clock = new THREE.Clock();
 
 function render() {
   requestAnimationFrame(render);
-  const delta =  Math.min(clock.getDelta(), 1 / 30);
-
+  const delta = Math.min(clock.getDelta(), 1 / 30);
+  shaderSystem.update();
   if (mode === 1) {
     moveAnimate(delta);
-    animateDoors(castle.doors, camera.position, delta);
+    animateDoors(castle.doors, camera.position, delta, soundSystem);
     shootingSystem.update(delta);
+    checkPortal();
   } else if (mode === 2) {
     orbitControls.update();
   }
 
   enemySystem.update(delta, camera1.position, camera);
   updateFades(delta);
-  
+
   renderer.render(scene, camera);
 }
 

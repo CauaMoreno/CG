@@ -1,19 +1,41 @@
-import { Vector4 } from "../build/three.core.js";
+import { applyMuralha, applyAreia, applyConcreto, applyGrama, applyMadeira, applyPortal, applyAltar, fitUVs, fitUVsCylindrical } from './Textures.js';
 import { CSG } from "../libs/other/CSGMesh.js";
 import * as THREE from "three";
+import { createWater } from "./assets/shaders/water/waterEffect.js";
+import { createFire } from "./assets/shaders/fire/fireEffect.js";
+import { GLTFLoader } from "../build/jsm/loaders/GLTFLoader.js";
+
 
 // ============================================================
 // MATERIAIS
 // ============================================================
 
-  const materialMuralha = new THREE.MeshLambertMaterial({ color: "gray" });
-  const materialTorre = new THREE.MeshLambertMaterial({ color: "dimgray" });
-  const materialMadeira = new THREE.MeshLambertMaterial({ color: "brown" });
-  const materialAltar = new THREE.MeshLambertMaterial({ color: "darkred" });
-  const materialGrama = new THREE.MeshLambertMaterial({ color: "green" });
-  const materialAreia = new THREE.MeshLambertMaterial({ color: "khaki" });
-  const materialAgua = new THREE.MeshLambertMaterial({ color: "lightblue" });
+  const materialMuralha = new THREE.MeshLambertMaterial({ color: "lightgrey" });
+  applyMuralha(materialMuralha)
+
+  const materialAreia = new THREE.MeshLambertMaterial({ color: "blanchedalmond" });
+  applyAreia(materialAreia);
+
+  const materialConcreto = new THREE.MeshLambertMaterial({ color: "lightgrey" });
+  applyConcreto(materialConcreto);
+
+  const materialGrama = new THREE.MeshLambertMaterial({ color: "#84cc16" });
+  applyGrama(materialGrama);
+
+  const materialMadeira = new THREE.MeshLambertMaterial();
+  applyMadeira(materialMadeira);
+
+  const materialPortal = new THREE.MeshLambertMaterial();
+  applyPortal(materialPortal);
+
+  const materialAltar = new THREE.MeshLambertMaterial({ color: "gray" });
+  applyAltar(materialAltar);
   const materialInvisivel = new THREE.MeshBasicMaterial({ visible: false });
+
+  const materialPonte = materialAreia.clone();
+  materialPonte.polygonOffset = true;
+  materialPonte.polygonOffsetFactor = -2;
+  materialPonte.polygonOffsetUnits = -2;
 
 // ============================================================
 // CONSTANTES
@@ -21,7 +43,7 @@ import * as THREE from "three";
 
 const toRad = THREE.MathUtils.degToRad;
 
-const AMEIAS = { height: 0.8, depth: 1.0, spacing: 2, fill: 0.75 };
+const AMEIAS = { height: 1.5, depth: 1.0, spacing: 2, fill: 0.6 };
 
 const CORNER_SLITS = [
   { altura: 0.2, posicoes: [90, 150, 280] },
@@ -29,7 +51,39 @@ const CORNER_SLITS = [
   { altura: 0.8, posicoes: [150, 280] },
 ];
 
-const SLIT = { W: 0.5, H: 1.8 };
+const SLIT = { W: 1, H: 2 };
+
+const TILE = new Map([
+  [materialMuralha, 20],
+  [materialConcreto, 20],
+  [materialMadeira, 10],
+  [materialAltar,   4],
+  [materialGrama,   8],
+  [materialAreia,   8],
+  [materialPortal,  4],
+  [materialPonte,   8],
+]);
+const tileOf = (mat) => TILE.get(mat) ?? 4;
+
+const PEDESTAL_COLORS = [0xe53935, 0x43a047, 0x1e88e5, 0xfdd835];
+
+// Profundidade do fosso: do topo da grama (y = 0) até o leito
+const MOAT_DEPTH = 10;
+const WATER_Y = -3;
+
+// Retângulo com cantos arredondados (para o contorno do fosso)
+function roundedRectPath(path, minX, maxX, minZ, maxZ, r) {
+  path.moveTo(minX + r, minZ);
+  path.lineTo(maxX - r, minZ);
+  path.absarc(maxX - r, minZ + r, r, -Math.PI / 2, 0, false);
+  path.lineTo(maxX, maxZ - r);
+  path.absarc(maxX - r, maxZ - r, r, 0, Math.PI / 2, false);
+  path.lineTo(minX + r, maxZ);
+  path.absarc(minX + r, maxZ - r, r, Math.PI / 2, Math.PI, false);
+  path.lineTo(minX, minZ + r);
+  path.absarc(minX + r, minZ + r, r, Math.PI, Math.PI * 1.5, false);
+  return path;
+}
 
 // ============================================================
 // ESTRUTURA
@@ -143,6 +197,7 @@ function addStraightBattlements(parent, width, baseY, mat) {
     AMEIAS.height,
     AMEIAS.depth,
   );
+  fitUVs(geo, tileOf(mat));
 
   for (let i = 0; i < count; i++) {
     const merlao = new THREE.Mesh(geo, mat);
@@ -158,21 +213,23 @@ function addStraightBattlements(parent, width, baseY, mat) {
 // Criador de ameias circulares (adiciona direto no pai)
 function addRoundBattlements(towerMesh, radius, height, mat) {
   const inset = 0.65;
-  const perimeter = 2 * Math.PI * radius;
+  const r = radius - inset;
+  const perimeter = 2 * Math.PI * r;
   const count = Math.floor(perimeter / AMEIAS.spacing);
   const geo = new THREE.BoxGeometry(
     (perimeter / count) * AMEIAS.fill,
     AMEIAS.height,
     AMEIAS.depth,
   );
+  fitUVs(geo, tileOf(mat));
 
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
     const merlao = new THREE.Mesh(geo, mat);
     merlao.position.set(
-      Math.cos(angle) * (radius - inset),
+      Math.cos(angle) * r,
       height / 2 + AMEIAS.height / 2,
-      Math.sin(angle) * (radius - inset),
+      Math.sin(angle) * r,
     );
     merlao.rotation.y = Math.PI / 2 - angle;
     towerMesh.add(merlao);
@@ -311,6 +368,8 @@ export function createCastle(
       mesh = CSG.toMesh(wallCSG, base.matrix, mat);
     }
 
+    fitUVs(mesh.geometry, tileOf(mat));
+
     mesh.rotation.y = toRad(rotY);
 
     if (addAmeias) addStraightBattlements(mesh, width, height / 2, mat);
@@ -370,6 +429,7 @@ export function createCastle(
     }
 
     const wall = CSG.toMesh(wallCSG, base.matrix, mat);
+    fitUVs(wall.geometry, tileOf(mat));
     wall.rotateY(toRad(rotY));
     castle.addWall(wall);
 
@@ -396,7 +456,7 @@ export function createCastle(
       materialMuralha,
       false,
     );
-    createSimpleDoor(3, 5, 0.3, posX, posZ, rotY, materialMadeira, Math.PI / 2);
+    createSimpleDoor(3, 5, 0.3, posX, posZ, rotY, materialPortal, Math.PI / 2);
   }
 
   // Criador de parede com janela
@@ -432,6 +492,7 @@ export function createCastle(
     const wallCSG = CSG.fromMesh(wallMesh).subtract(CSG.fromMesh(windowMesh));
 
     const wall = CSG.toMesh(wallCSG, wallMesh.matrix, mat);
+    fitUVs(wall.geometry, tileOf(mat));
     wall.rotateY(toRad(rotY));
     castle.addWall(wall);
   }
@@ -470,7 +531,10 @@ export function createCastle(
     rotY = 0,
     mat = materialMadeira,
   ) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mat);
+    const geo = new THREE.BoxGeometry(width, height, depth);
+    fitUVs(geo, tileOf(mat));
+
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(posX, posY, posZ);
     mesh.rotation.y = toRad(rotY);
 
@@ -501,9 +565,34 @@ export function createCastle(
       start,
       length,
     );
+    fitUVs(geo, tileOf(mat));
+
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
     castle.addFloor(mesh);
+    return mesh;
+  }
+
+  // Bloco de pedra sob um piso, da base dele até o leito do fosso
+  function addPlinth(mesh, mat = materialMuralha) {
+    const p = mesh.geometry.parameters;
+    const top = mesh.position.y + p.height / 2 - 0.01;
+    const h = top + MOAT_DEPTH;
+
+    const geo = p.width !== undefined
+      ? new THREE.BoxGeometry(p.width + 0.02, h, p.depth + 0.02)
+      : new THREE.CylinderGeometry(
+          p.radiusTop + 0.01, p.radiusBottom + 0.01, h,
+          p.radialSegments, 1, false, p.thetaStart, p.thetaLength,
+        );
+    fitUVs(geo, tileOf(mat));
+
+    const plinth = new THREE.Mesh(geo, mat);
+    plinth.position.set(mesh.position.x, (top - MOAT_DEPTH) / 2, mesh.position.z);
+    plinth.rotation.y = mesh.rotation.y;
+    castle.addDecor(plinth); // decor: não entra na colisão
+
+    return mesh;
   }
 
   // Criador de escadas
@@ -537,10 +626,10 @@ export function createCastle(
       const currentHeight = (i + 1) * stepHeight;
       const zPos = stepZ(i);
 
-      const step = new THREE.Mesh(
-        new THREE.BoxGeometry(width, currentHeight, stepDepth),
-        mat,
-      );
+      const stepGeo = new THREE.BoxGeometry(width, currentHeight, stepDepth);
+      fitUVs(stepGeo, tileOf(mat));
+      const step = new THREE.Mesh(stepGeo, mat);
+
       step.position.set(startX, startY + currentHeight / 2, zPos);
       castle.addDecor(step);
 
@@ -576,7 +665,10 @@ export function createCastle(
 
     // Corrimãos
     const postGeo = new THREE.BoxGeometry(railSize, railHeight, railSize);
-    const barGeo = new THREE.BoxGeometry(railSize, railSize, slopeLength);
+    const barGeo  = new THREE.BoxGeometry(railSize, railSize, slopeLength);
+    fitUVs(postGeo, tileOf(mat));
+    fitUVs(barGeo, tileOf(mat));
+
     const railX = width / 2 - railSize / 2;
 
     for (const side of [-1, 1]) {
@@ -634,7 +726,7 @@ export function createCastle(
     posX,
     posZ,
     rotY = 0,
-    mat = materialMadeira,
+    mat = materialPortal,
     openAngle = -Math.PI / 2,
   ) {
     const halfWidth = width / 2;
@@ -645,6 +737,7 @@ export function createCastle(
       mat,
     );
     doorMesh.geometry.translate(halfWidth, 0, 0);
+    fitUVs(doorMesh.geometry, tileOf(mat));
 
     const pivot = new THREE.Group();
     pivot.position.set(-halfWidth, 0, 0);
@@ -667,7 +760,7 @@ export function createCastle(
     posX,
     posZ,
     rotY = 0,
-    mat = materialMadeira,
+    mat = materialPortal,
   ) {
     const halfWidth = width / 2;
     const body = semicircularArch(width, height, thickness);
@@ -687,6 +780,7 @@ export function createCastle(
         mat,
       );
       folha.geometry.translate(-side * halfWidth, 0, 0);
+      fitUVs(folha.geometry, tileOf(mat));
       return folha;
     }
 
@@ -721,22 +815,23 @@ export function createCastle(
     posX,
     posZ,
     depth = 1.0,
-    mat = materialTorre,
+    mat = materialMuralha,
+    topMat = materialConcreto
   ) {
     const halfX = sizeX / 2;
     const halfZ = sizeZ / 2;
     const halfT = depth / 2;
 
-    createWall(sizeX, depth, height, posX, posZ - halfZ + halfT, 0, mat, true, 
+    createWall(sizeX-2*wallThickness, depth, height, posX, posZ - halfZ + halfT, 0, mat, true, 
       [{altura: 0.2, posicoes: [0.5]}, {altura: 0.5, posicoes: [0.5]}, {altura: 0.7, posicoes: [0.5]}]);
-    createWall(sizeX, depth, height, posX, posZ + halfZ - halfT, 0, mat, true, 
+    createWall(sizeX-2*wallThickness, depth, height, posX, posZ + halfZ - halfT, 0, mat, true, 
       [{altura: 0.2, posicoes: [0.5]}, {altura: 0.5, posicoes: [0.5]}, {altura: 0.7, posicoes: [0.5]}]);
     createWall(sizeZ, depth, height, posX + halfX - halfT, posZ, 90, mat, true, 
       [{altura: 0.2, posicoes: [0.5]}, {altura: 0.5, posicoes: [0.5]}, {altura: 0.7, posicoes: [0.5]}]);
     createWall(sizeZ, depth, height, posX - halfX + halfT, posZ, 90, mat, true, 
       [{altura: 0.2, posicoes: [0.5]}, {altura: 0.5, posicoes: [0.7]}, {altura: 0.7, posicoes: [0.3]}]);
 
-    createFloor(sizeX, sizeZ, depth, posX, height - 2, posZ, 0, mat);
+    createFloor(sizeX-depth, sizeZ-depth, depth, posX, height - 2, posZ, 0, topMat);
   }
 
   // Criador de torre redonda
@@ -749,7 +844,8 @@ export function createCastle(
     segments = 32,
     slits = [],
     passages = [],
-    mat = materialTorre,
+    mat = materialMuralha,
+    topMat = materialConcreto,
   }) {
     const innerRadius = radius - wallDepth;
 
@@ -759,10 +855,13 @@ export function createCastle(
       height / 2,
       z,
     );
+
+    // Cavidade aberta no topo (mantém 0,5 de fundo e passa 1 unidade do alto)
+    const innerH = height - wallDepth / 2 + 1;
     const inner = csgOperand(
-      new THREE.CylinderGeometry(innerRadius, innerRadius, height - wallDepth, segments),
+      new THREE.CylinderGeometry(innerRadius, innerRadius, innerH, segments),
       x,
-      height / 2,
+      wallDepth / 2 + innerH / 2,
       z,
     );
 
@@ -792,8 +891,22 @@ export function createCastle(
     }
 
     const tower = CSG.toMesh(shell, outer.matrix, mat);
+    tower.geometry = fitUVsCylindrical(tower.geometry, tileOf(mat));
     addRoundBattlements(tower, radius, height, mat);
     castle.addWall(tower);
+
+    // Topo de concreto, equivalente ao createFloor da torre quadrada
+    createRoundFloor({
+      radius: radius - wallDepth / 2, // entra um pouco na parede, sem fresta
+      x,
+      y: height - 2,
+      z,
+      start: 0,
+      length: 2 * Math.PI,
+      height: wallDepth,
+      segments,
+      mat: topMat,
+    });
   }
 
   // Criador de torre redonda no canto do castelo
@@ -827,7 +940,7 @@ export function createCastle(
     createRoundFloor({
       radius: cornerRadius + platformDepth,
       x: cx,
-      y: platformY,
+      y: platformY-0.01,
       z: cz,
       start: facingStart,
     });
@@ -847,22 +960,34 @@ export function createCastle(
   // FUNÇÃO AUXILIAR PARA CRIAÇÃO DE PEDESTAIS
   // ==========================================================
 
-  // Criador de pedestal para o altar
-  function createPedestal(posX, posZ, width, depth, height, mat = materialMadeira) {
+    // Criador de pedestal para o altar
+  // Faces leste/oeste neutras; faces norte/sul do fuste na cor da chave
+  function createPedestal(posX, posZ, width, depth, height, keyColor, mat = materialAltar) {
     const baseH = height * 0.15;
     const capH = height * 0.1;
     const shaftH = height - baseH - capH;
 
+    // Material próprio de cada pedestal: mesma textura, cor da chave
+    const faceMat = mat.clone();
+    faceMat.color.set(keyColor);
+    faceMat.emissive.set(keyColor);
+    faceMat.emissiveIntensity = 0.2;
+
+    // Ordem do BoxGeometry: +x (leste), -x (oeste), +y, -y, +z (sul), -z (norte)
+    const shaftMats = [mat, mat, mat, mat, faceMat, faceMat];
+
     // base e tampo são um pouco maiores que o fuste
     const parts = [
-      { w: width, d: depth, h: baseH, y: baseH / 2 },
-      { w: width * 0.8, d: depth * 0.8, h: shaftH, y: baseH + shaftH / 2 },
-      { w: width, d: depth, h: capH, y: baseH + shaftH + capH / 2 },
+      { w: width, d: depth, h: baseH, y: baseH / 2, mats: mat },
+      { w: width * 0.8, d: depth * 0.8, h: shaftH, y: baseH + shaftH / 2, mats: shaftMats },
+      { w: width, d: depth, h: capH, y: baseH + shaftH + capH / 2, mats: mat },
     ];
 
     const pedestal = new THREE.Group();
     for (const p of parts) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), mat);
+      const geo = new THREE.BoxGeometry(p.w, p.h, p.d);
+      fitUVs(geo, tileOf(mat));
+      const mesh = new THREE.Mesh(geo, p.mats);
       mesh.position.set(0, p.y, 0);
       pedestal.add(mesh);
     }
@@ -901,7 +1026,7 @@ export function createCastle(
     platformDepth,
     platformHeight,
     tower2PosX + sTowerSize / 2 + platformDepth / 2,
-    platformY,
+    platformY+0.01,
     -halfD / 2 + cornerRadius,
     90,
   );
@@ -945,7 +1070,7 @@ export function createCastle(
     platformDepth,
     platformHeight,
     halfW - platformDepth / 2 - wallThickness / 2,
-    platformY,
+    platformY+0.01,
     posZ2 - sTowerSize / 2 - platformDepth / 2,
     90,
   );
@@ -991,15 +1116,15 @@ export function createCastle(
     platformDepth,
     platformHeight,
     0,
-    platformY,
+    platformY+0.01,
     platformDepth / 2 - halfD + G / 3,
     0,
   );
 
   // Duas passagens em arco com portão duplo
   const gateDoorway = (width, z) => {
-    createWallWithPortal(width, T, towerHeight, 5, 8, 0, z, 0, materialTorre, true, [{ altura: 0.8, posicoes: [0.5] }, { altura: 0.5, posicoes: [0.5] }]);
-    createDoubleDoor(5, 8, 0.3, 0, z, 0, materialMadeira);
+    createWallWithPortal(width, T, towerHeight, 5, 8, 0, z, 0, materialMuralha, true, [{ altura: 0.8, posicoes: [0.5] }, { altura: 0.5, posicoes: [0.5] }]);
+    createDoubleDoor(5, 8, 0.3, 0, z, 0, materialPortal);
   };
   gateDoorway(G, gateZ + G / 3);
   gateDoorway(G - 2 * T, gateZ - G / 2 - G / 3 + 2 * T);
@@ -1020,7 +1145,7 @@ export function createCastle(
         altura,
         posicoes: posicoes.map((p) => ((2 * p - 1) * s + 1) / 2),
       }));
-      createWall(w, T, towerHeight, s * x, z, rotY, materialTorre, true, correctSlits);
+      createWall(w, T, towerHeight, s * x, z, rotY, materialMuralha, true, correctSlits);
     }
   }
 
@@ -1033,7 +1158,7 @@ export function createCastle(
     [G - 2 * T, G / 4, G / 1.5 + T, gateZ - G / 3 - G / 2 + 1.5 * T],
   ];
   for (const [w, d, x, z] of gateRoof) {
-    createFloor(w, d, T, x, gateRoofY, z, 0, materialTorre);
+    createFloor(w, d, T, x, gateRoofY, z, 0, materialConcreto);
   }
 
   // ==========================================================
@@ -1069,7 +1194,7 @@ export function createCastle(
 
   // Parede do fundo
   createDoubleWindowedWall(
-    halfW - sTowerSize + wallThickness,
+    halfW - sTowerSize - wallThickness,
     8,
     sTowerSize / 2 - halfW / 2,
     halfD - sTowerSize,
@@ -1077,11 +1202,11 @@ export function createCastle(
 
   // Parede lateral
   createWall(
-    halfD - sTowerSize + wallThickness,
+    halfD - sTowerSize,
     wallThickness,
     innerWallHeight,
     sTowerSize - halfW,
-    halfD / 2 - sTowerSize / 2,
+    halfD / 2 - sTowerSize / 2 + wallThickness/2,
     90,
     materialMuralha,
     false,
@@ -1091,11 +1216,11 @@ export function createCastle(
   createDoubleWindowedWall(sTowerSize, 5, tower2PosX + sTowerSize, tower2PosZ);
 
   // Primeiro andar
-  createFloor(halfW, sTowerSize, 0.01, -halfW / 2, 0, halfD - sTowerSize / 2);
+  createFloor(halfW, sTowerSize, 0.015, -halfW / 2, 0, halfD - sTowerSize / 2);
   createFloor(sTowerSize, halfD, 0.01, sTowerSize / 2 - halfW, 0, halfD / 2);
 
   // Segundo andar
-  createFloor(halfW, sTowerSize, platformHeight, -halfW / 2, platformY / 2, halfD - sTowerSize / 2);
+  createFloor(halfW, sTowerSize, platformHeight, -halfW / 2, platformY / 2 + 0.02, halfD - sTowerSize / 2);
   createFloor(
     sTowerSize - platformDepth + wallThickness - 1,
     halfD,
@@ -1109,7 +1234,7 @@ export function createCastle(
     halfD - cornerRadius - sTowerSize / 2 - platformY / 2,
     platformHeight,
     sTowerSize - halfW - platformDepth / 2 - wallThickness / 2,
-    platformY / 2,
+    platformY / 2 + 0.01,
     sTowerSize / 2 + platformY / 2 + (halfD - cornerRadius - sTowerSize / 2 - platformY / 2) / 2,
   );
   createFloor(
@@ -1117,7 +1242,7 @@ export function createCastle(
     sTowerSize / 2,
     platformHeight,
     sTowerSize - halfW - platformDepth / 2 - wallThickness / 2,
-    platformY / 2,
+    platformY / 2 - 0.01,
     sTowerSize / 4,
   );
 
@@ -1127,7 +1252,7 @@ export function createCastle(
     sTowerSize,
     platformHeight,
     wallThickness / 2 - halfW / 2,
-    platformY,
+    platformY+0.02,
     halfD - sTowerSize / 2 - wallThickness / 2,
   );
   createFloor(
@@ -1135,7 +1260,7 @@ export function createCastle(
     halfD,
     platformHeight,
     2 * platformDepth - halfW + 0.5,
-    platformY,
+    platformY+0.002,
     halfD / 2 - wallThickness / 2,
   );
   createFloor(
@@ -1143,7 +1268,7 @@ export function createCastle(
     halfD - cornerRadius - sTowerSize / 2 - platformY / 2,
     platformHeight,
     platformDepth / 2 - halfW + 0.5,
-    platformY,
+    platformY+0.015,
     sTowerSize / 2 + platformY / 2 + (halfD - cornerRadius - sTowerSize / 2 - platformY / 4) / 2,
   );
 
@@ -1179,7 +1304,7 @@ export function createCastle(
     warehouseWidth,
     wallThickness / 2,
     halfW - warehouseWidth / 2 - wallThickness / 2,
-    0,
+    wallThickness / 4,
     0,
   );
   createDoubleWindowedWall(warehouseDepth / 2, 7, halfW - warehouseWidth, -warehouseDepth / 4, 90);
@@ -1228,7 +1353,7 @@ export function createCastle(
     warehouseDepth,
     platformHeight,
     halfW - warehouseWidth / 2 - wallThickness / 2,
-    platformY,
+    platformY+0.015,
     -warehouseDepth / 2 + wallThickness / 4,
   );
   createFloor(
@@ -1272,12 +1397,12 @@ export function createCastle(
     [5, 5],
     [-5, -5],
   ];
-  for (const [x, z] of pedestalPositions) createPedestal(x, z, 1, 1, pedestalHeight);
   castle.pedestals = pedestalPositions.map(([x, z]) => new THREE.Vector3(x, pedestalHeight, z));
+  castle.pedestalColors = PEDESTAL_COLORS;
 
-  for (const [x, z] of pedestalPositions) {
-    castle.altarObjects.push(createPedestal(x, z, 1, 1, pedestalHeight));
-  }
+  pedestalPositions.forEach(([x, z], i) => {
+    castle.altarObjects.push(createPedestal(x, z, 1, 1, pedestalHeight, PEDESTAL_COLORS[i]));
+  });
 
   // ==========================================================
   // 9. PONTE E CHÃO DO CASTELO
@@ -1297,13 +1422,12 @@ export function createCastle(
     floorBase.matrix,
     materialAreia,
   );
-
+  fitUVs(floor.geometry, tileOf(materialAreia));
   castle.addFloor(floor);
 
-  const altar = new THREE.Mesh(
-    new THREE.CylinderGeometry(5, 5, 1, 32),
-    materialAltar,
-  );
+  const altarGeo = new THREE.CylinderGeometry(5, 5, 1, 32);
+  fitUVs(altarGeo, tileOf(materialAltar));
+  const altar = new THREE.Mesh(altarGeo, materialAltar);
   altar.position.set(0, -0.25, 0);
   altar.updateMatrix();
   altar.matrixAutoUpdate = false;
@@ -1311,13 +1435,53 @@ export function createCastle(
   castle.altarObjects.push(altar);
 
   // Torres quadradas
-  createFloor(sTowerSize, sTowerSize, T, tower1PosX, -T/2, tower1PosZ, 0, materialAreia);
-  createFloor(sTowerSize, sTowerSize, T, tower2PosX, -T/2, tower2PosZ, 0, materialAreia);
-  createFloor(sTowerSize, sTowerSize, T, tower3PosX, -T/2, tower3PosZ, 0, materialAreia);
+   const islandGeo = new THREE.CylinderGeometry(2 * gateOpening, 2 * gateOpening, T, 8);
+  fitUVs(islandGeo, tileOf(materialGrama));
+  const island = new THREE.Mesh(islandGeo, materialGrama);
+  island.position.set(0, -T/2, -1.25*castleDepth);
+  island.rotation.y = Math.PI / 8;
+  castle.addFloor(island);
+
+  const wall = CSG.toMesh(semicircularArch(5, 8, T, 0, 0, 32), new THREE.Matrix4(), materialMuralha);
+  fitUVs(wall.geometry, tileOf(materialMuralha));
+  wall.rotateY(Math.PI/2);
+  wall.position.set(-2.5, 0, -castleDepth);
+  castle.addWall(wall);
+  
+  // Base do piso principal
+  const plinthH = MOAT_DEPTH - 0.01;
+  const plinthBase = csgOperand(
+    new THREE.BoxGeometry(castleWidth + wallThickness, plinthH, castleDepth + wallThickness),
+    0,
+    -0.01 - plinthH/2,
+    0,
+  );
+  const plinthHole = csgOperand(new THREE.CylinderGeometry(5.02, 5.02, MOAT_DEPTH + 2, 32), 0, -3, 0);
+  const plinthMesh = CSG.toMesh(
+    CSG.fromMesh(plinthBase).subtract(CSG.fromMesh(plinthHole)),
+    plinthBase.matrix,
+    materialMuralha,
+  );
+  fitUVs(plinthMesh.geometry, tileOf(materialMuralha));
+  castle.addDecor(plinthMesh);
+
+  addPlinth(  createFloor(
+    offset,
+    halfD - cornerRadius - firstWallWidth - sTowerSize / 2,
+    T,
+    halfW + offset / 2,
+    -T/2,
+    -(halfD - cornerRadius) / 2,
+  ))
+
+  // Torres quadradas
+  for (const [px, pz] of [[tower1PosX, tower1PosZ], [tower2PosX, tower2PosZ], [tower3PosX, tower3PosZ]]) {
+    addPlinth(createFloor(sTowerSize, sTowerSize, T, px, -T/2, pz, 0, materialAreia));
+  }
 
   // Torres circulares nos cantos
-  corners.forEach(([cx, cz]) =>     
-    createRoundFloor({
+  corners.forEach(([cx, cz]) =>
+    addPlinth(createRoundFloor({
       radius: cornerRadius,
       x: cx,
       y: -T/2,
@@ -1327,39 +1491,96 @@ export function createCastle(
       height: T,
       segments: 32,
       mat: materialAreia,
-    })
+    }))
   );
 
   // Portão
-  for (const [w, d, x, z] of gateRoof) {
-    createFloor(w, d, T, x, -T/2, z, 0, materialAreia);
-  }
 
-  for (const [w, x, z, rotY, slits] of gateWalls) {
+  let gateFloor = gateRoof
+  gateFloor[0].push(0.01)
+  gateFloor[1].push(0)
+  gateFloor[2].push(-0.01)
+  gateFloor[3].push(0.01)
+  gateFloor[4].push(0.01)
+
+  for (const [w, d, x, z, y] of gateFloor) {
+    createFloor(w, d, T, x, -T/2 + y, z, 0, materialAreia);
+  }
+  for (const [w, x, z, rotY] of gateWalls) {
     for (const s of [-1, 1]) {
-      createWall(w, T, -T/2, s * x, z, rotY, materialAreia, false);
+      addPlinth(createFloor(w, T, T, s * x, -T/2, z, rotY, materialAreia));
     }
   }
-
+  
   // Ponte
-  createFloor(4, 0.9*castleDepth, T, 0, -T/2, -0.95*castleDepth, 0, materialAreia);
+  addPlinth(createFloor(4, 1.5*castleDepth, T, 0, -T/2, -1.35*castleDepth, 0, materialPonte));
+  
+  // Plataformas de grama e ilha, no meio do fosso
+  addPlinth(createFloor(gateOpening+3, 0.375*castleDepth, T, 0, -T/2, -0.875*castleDepth, 0, materialGrama));
+  addPlinth(createFloor(gateOpening+1, 5*T/2, T, 0, -T/2, -halfD-gateTowerSize+5*T/2, 0, materialGrama));
 
-  createFloor(gateOpening+3, 0.375*castleDepth, T, 0, -T/2-0.1, -0.875*castleDepth, 0, materialGrama);
-  createFloor(gateOpening+1, 5*T/2, T, 0, -T/2-0.1, -halfD-gateTowerSize+5*T/2, 0, materialGrama);
+  addPlinth(island);
+  
+  // ==========================================================
+  // 10. TOCHAS (só as posições; createCastleTorches cria as tochas)
+  // ==========================================================
 
-  const island = new THREE.Mesh(
-    new THREE.CylinderGeometry(2*gateOpening, 2*gateOpening, T, 8),
-    materialGrama,
-  );
-  island.position.set(0, -T/2-0.1, -1.25*castleDepth);
-  island.rotation.y = Math.PI / 8;
-  castle.addFloor(island);
+  // x, y, z em coordenadas locais do castelo; (dx, dz) é a direção para onde a
+  // tocha aponta, sempre para longe da parede onde está fixada
+  const torchSpots = [];
+  const addSpot = (x, y, z, dx, dz, extra = {}) =>
+    torchSpots.push({ x, y, z, dir: [dx, dz], ...extra });
 
-  const wall = CSG.toMesh(semicircularArch(5, 8, T, 0, 0, 32), new THREE.Matrix4(), materialMuralha);
-  wall.rotateY(Math.PI/2);
-  wall.position.set(-2.5, -0.1, -castleDepth);
-  castle.addWall(wall);
+  // Pórtico: uma de cada lado do arco externo
+  for (const s of [-1, 1]) {
+    addSpot(s * (G / 2 - 1.5 * T), 4.5, gateZ - G / 2 - G / 3 + 0.75 * T, -s, 0);
+  }
 
+  // Torres cilíndricas: parede interna, nível da plataforma
+  const innerR = cornerRadius - wallThickness - 0.03;
+  for (const [cx, cz] of corners) {
+    const ux = Math.sign(cx);
+    const uz = Math.sign(cz);
+    addSpot(
+      cx + ux * innerR * Math.SQRT1_2,
+      platformY + 2.5,
+      cz + uz * innerR * Math.SQRT1_2,
+      -ux,
+      -uz,
+    );
+  }
+
+  // Torres quadradas: face do pátio, acima do passadiço (z/x = -3 evita as seteiras centrais)
+  addSpot(-halfW + wallThickness / 2, platformY + 2.5, -3, 1, 0);
+  addSpot(halfW - wallThickness / 2, platformY + 2.5, -3, -1, 0);
+  addSpot(-3, platformY + 2.5, halfD - wallThickness / 2, 0, -1);
+
+  // Casa
+  addSpot(-halfW + wallThickness / 2, 3.5, 24, 1, 0);          // térreo, parede oeste
+  addSpot(-17, 3.5, halfD - wallThickness / 2, 0, -1);         // térreo, parede sul
+  addSpot(-12, 13, halfD - wallThickness / 2, 0, -1);          // 2º andar, parede sul
+
+  // Armazém
+  addSpot(northWallX, 3.5, -halfD + wallThickness / 2, 0, 1);                       // térreo, parede norte
+  addSpot(halfW - warehouseWidth + wallThickness / 2, 3.5, -warehouseDepth / 2, 1, 0); // térreo, parede das janelas
+  addSpot(halfW + offset - wallThickness / 2, 3.5, -(halfD - cornerRadius) / 2, -1, 0); // térreo, anexo leste
+  addSpot(halfW - wallThickness / 2, 13, -halfD + firstWallWidth / 2 + cornerRadius, -1, 0); // 2º andar
+
+  // Pedestais: na face leste/oeste do fuste, virada para fora do altar
+  const shaftHalf = 0.4;
+  pedestalPositions.forEach(([x, z], i) => {
+    const s = Math.sign(x);
+    addSpot(x + s * shaftHalf, 0.8, z, s, 0, {
+      scale: 0.5,
+      intensity: 6,
+      parent: castle.altarObjects[i],
+    });
+  });
+
+  castle.torchSpots = torchSpots;
+
+
+  castle.dimensions = { halfW, halfD, wallThickness, wallHeight };
   return castle;
 }
 
@@ -1371,17 +1592,275 @@ export function createCastle(
 // CHÃO
 // ============================================================
 
-export function createGround(scene) {
-  // Chão 500x500 (y de -0.5 a 0) com um furo circular de raio 5 na origem
-  const groundBase = csgOperand(new THREE.BoxGeometry(500, 0.5, 500), 0, -0.25, 0);
-  const hole = csgOperand(new THREE.CylinderGeometry(5, 5, 2, 32), 0, -0.25, 0);
+export async function createGround(scene, shaderSystem, castle) {
+  const before = new Set(scene.children);
+  const water = await createWater(scene);
+  for (const obj of scene.children) {
+    if (!before.has(obj)) obj.position.y = WATER_Y;
+  }
+  shaderSystem.add(water);
 
-  const ground = CSG.toMesh(
-    CSG.fromMesh(groundBase).subtract(CSG.fromMesh(hole)),
-    groundBase.matrix,
-    materialAgua,
+  // Contorno do fosso, em coordenadas locais do castelo
+  const { halfW, halfD } = castle.dimensions;
+  const minX = -halfW - 40;
+  const maxX = halfW + 40;
+  const minZ = -4.2 * halfD; // onde a ponte termina (z = -112)
+  const maxZ = 3 * halfD;
+
+  // Terra firme: quadrado grande com um furo para o fosso
+  const land = new THREE.Shape();
+  land.moveTo(-300, -300);
+  land.lineTo(300, -300);
+  land.lineTo(300, 300);
+  land.lineTo(-300, 300);
+  land.closePath();
+  land.holes.push(roundedRectPath(new THREE.Path(), minX, maxX, minZ, maxZ, 14));
+
+  const landGeo = new THREE.ExtrudeGeometry(land, {
+    depth: MOAT_DEPTH,
+    bevelEnabled: false,
+    curveSegments: 24,
+  });
+  landGeo.rotateX(Math.PI / 2); // extrusão para baixo; o y do shape vira z
+  fitUVs(landGeo, tileOf(materialGrama));
+
+  // Grupo 0 = topo (grama), grupo 1 = barrancos do fosso (areia)
+  const terrain = new THREE.Mesh(landGeo, [materialGrama, materialAreia]);
+  terrain.position.copy(castle.group.position);
+  terrain.rotation.y = castle.group.rotation.y;
+  scene.add(terrain);
+
+  // // Leito do fosso, para não ver o vazio por baixo da água
+  const bedGeo = new THREE.BoxGeometry(500, 0.5, 500);
+  fitUVs(bedGeo, tileOf(materialAreia));
+  const bed = new THREE.Mesh(bedGeo, materialAreia);
+  bed.position.set(terrain.position.x, -MOAT_DEPTH - 0.25, terrain.position.z);
+  scene.add(bed);
+
+  const colliderGeo = new THREE.ExtrudeGeometry(land, {
+    depth: 0.5,
+    bevelEnabled: false,
+    curveSegments: 24,
+  });
+  colliderGeo.rotateX(Math.PI / 2);
+
+
+  // ----------------------------------------------------------
+  // Caminho ao redor do fosso, ligado ao fim da ponte
+  // ----------------------------------------------------------
+  const PATH_GAP = 2;      // faixa de grama entre o fosso e o caminho
+  const PATH_WIDTH = 4;    // largura do caminho (igual à da ponte)
+  const PATH_THICK = 0.03; // espessura; o topo fica um pouco acima da grama
+  const R = 14;            // raio dos cantos do fosso (o mesmo usado em land.holes)
+
+  const d1 = PATH_GAP;
+  const d2 = PATH_GAP + PATH_WIDTH;
+
+  // Anel: contorno externo com furo interno, ambos paralelos ao fosso
+  const ring = roundedRectPath(
+    new THREE.Shape(),
+    minX - d2, maxX + d2, minZ - d2, maxZ + d2, R + d2,
   );
-  scene.add(ground);
+  ring.holes.push(
+    roundedRectPath(new THREE.Path(), minX - d1, maxX + d1, minZ - d1, maxZ + d1, R + d1),
+  );
 
+  const ringGeo = new THREE.ExtrudeGeometry(ring, {
+    depth: PATH_THICK,
+    bevelEnabled: false,
+    curveSegments: 24,
+  });
+  ringGeo.rotateX(Math.PI / 2);
+  ringGeo.translate(0, PATH_THICK, 0); // topo em y = PATH_THICK
+  fitUVs(ringGeo, tileOf(materialPonte));
+
+  // Trecho que liga a ponte (x = 0, z = minZ) ao anel (z = minZ - d1)
+  const linkShape = new THREE.Shape();
+  linkShape.moveTo(-2, minZ - d1);
+  linkShape.lineTo(2, minZ - d1);
+  linkShape.lineTo(2, minZ);
+  linkShape.lineTo(-2, minZ);
+  linkShape.closePath();
+
+  const linkGeo = new THREE.ExtrudeGeometry(linkShape, {
+    depth: PATH_THICK,
+    bevelEnabled: false,
+  });
+  linkGeo.rotateX(Math.PI / 2);
+  linkGeo.translate(0, PATH_THICK, 0);
+  fitUVs(linkGeo, tileOf(materialPonte));
+
+  // Filhos do terreno: herdam posição e rotação do castelo
+  terrain.add(new THREE.Mesh(ringGeo, materialPonte));
+  terrain.add(new THREE.Mesh(linkGeo, materialPonte));
+
+
+  const ground = new THREE.Mesh(colliderGeo, materialInvisivel);
+  ground.position.copy(castle.group.position);
+  ground.rotation.y = castle.group.rotation.y;
+  scene.add(ground);
   return ground;
+}
+
+export async function createTrees(
+  scene,
+  castle,
+  { scale = 1, distance = 10, perSide = 5 } = {},
+) {
+  const { halfW, halfD } = castle.dimensions;
+
+  // Fora do fosso e do caminho (6) + distância extra
+  const off = 6 + distance;
+  const minX = -halfW - 40 - off;
+  const maxX = halfW + 40 + off;
+  const minZ = -4.2 * halfD - off;
+  const maxZ = 3 * halfD + off;
+
+  const loader = new GLTFLoader();
+  const models = await Promise.all(
+    ["./Models/tree1.glb", "./Models/tree2.glb"].map((p) => loader.loadAsync(p)),
+  );
+
+  // Grupo com a mesma posição e rotação do castelo
+  const forest = new THREE.Group();
+  forest.position.copy(castle.group.position);
+  forest.rotation.y = castle.group.rotation.y;
+  scene.add(forest);
+
+  // Cada lado: ponto inicial e final
+  const sides = [
+    [[minX, minZ], [maxX, minZ]], // norte
+    [[minX, maxZ], [maxX, maxZ]], // sul
+    [[minX, minZ], [minX, maxZ]], // oeste
+    [[maxX, minZ], [maxX, maxZ]], // leste
+  ];
+
+  for (const [[x0, z0], [x1, z1]] of sides) {
+    for (let i = 0; i < perSide; i++) {
+      const t = (i + 0.5) / perSide; // distribui igualmente, longe dos cantos
+      const tree = models[i % models.length].scene.clone();
+      tree.position.set(x0 + (x1 - x0) * t, 0, z0 + (z1 - z0) * t);
+      tree.scale.setScalar(scale);
+      forest.add(tree);
+    }
+  }
+
+  return forest;
+}
+
+export async function createTorch(
+  scene,
+  shaderSystem,
+    {
+    name = "torch",
+    position = new THREE.Vector3(),
+    rotationY = 0,
+    scale = 1,
+    fireSize = new THREE.Vector3(1.6, 3.2, 1.6),
+    light = true,
+    lightIntensity = 20,
+  } = {},
+) {
+  const torch = new THREE.Group();
+  torch.position.copy(position);
+  torch.rotation.y = rotationY;
+  torch.scale.setScalar(scale);
+
+  const tilt = toRad(20); // inclinação do cabo, afastando o topo da parede
+  const dir = new THREE.Vector3(0, Math.cos(tilt), Math.sin(tilt));
+  const handleLen = 2;
+  const handleBase = new THREE.Vector3(0, 0, 0.2);
+
+  const addPart = (geometry, material, center, rotX = 0) => {
+    fitUVs(geometry, tileOf(material) / 4);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.copy(center);
+    mesh.rotation.x = rotX;
+    mesh.castShadow = true;
+    torch.add(mesh);
+  };
+
+  // Placa fixada na parede
+  addPart(
+    new THREE.BoxGeometry(0.8, 0.8, 0.2),
+    materialMuralha,
+    new THREE.Vector3(0, 0, 0.1),
+  );
+
+  // Cabo
+  addPart(
+    new THREE.CylinderGeometry(0.12, 0.16, handleLen, 8),
+    materialConcreto,
+    handleBase.clone().addScaledVector(dir, handleLen / 2),
+    tilt,
+  );
+
+  // Copa onde o fogo nasce
+  addPart(
+    new THREE.CylinderGeometry(0.4, 0.22, 0.5, 12),
+    materialMuralha,
+    handleBase.clone().addScaledVector(dir, handleLen + 0.2),
+    tilt,
+  );
+
+  // Topo da copa = base da chama
+  const flameBase = handleBase.clone().addScaledVector(dir, handleLen + 0.45);
+
+  scene.add(torch);
+  torch.updateMatrixWorld(true);
+
+  // Fogo: filho da tocha, então acompanha posição e rotação
+  const fire = await createFire(scene, {
+    name,
+    parent: torch,
+    position: flameBase,
+    size: fireSize,
+  });
+  shaderSystem.add(fire);
+
+  // Luz alaranjada com leve tremulação (opcional)
+  if (light) {
+    const flameLight = new THREE.PointLight(0xff7a1a, lightIntensity, 30, 2);
+    flameLight.position
+      .copy(flameBase)
+      .add(new THREE.Vector3(0, fireSize.y * 0.4, 0));
+    torch.add(flameLight);
+
+    const phase = Math.random() * 100;
+    shaderSystem.add({
+      name: `${name}-light`,
+      update(t) {
+        flameLight.intensity =
+          lightIntensity *
+          (0.85 + 0.15 * Math.sin(t * 12 + phase) * Math.sin(t * 5.3 + phase));
+      },
+      dispose() {
+        torch.remove(flameLight);
+        flameLight.dispose?.();
+      },
+    });
+  }
+
+  return torch;
+}
+
+// Duas tochas na face externa da muralha norte, uma de cada lado do portão
+export async function createCastleTorches(castle, shaderSystem) {
+  castle.group.updateMatrixWorld(true);
+
+  await Promise.all(castle.torchSpots.map(async (spot, i) => {
+    const world = castle.group.localToWorld(new THREE.Vector3(spot.x, spot.y, spot.z));
+
+    const torch = await createTorch(castle.scene, shaderSystem, {
+      name: `torch-${i}`,
+      position: world,
+      rotationY: castle.group.rotation.y + Math.atan2(spot.dir[0], spot.dir[1]),
+      scale: spot.scale ?? 1,
+      lightIntensity: spot.intensity ?? 20,
+      light: spot.light ?? true,
+    });
+
+    // As tochas dos pedestais viram filhas do pedestal e somem junto com o altar
+    if (spot.parent) spot.parent.attach(torch);
+  }));
 }

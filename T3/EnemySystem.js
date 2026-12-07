@@ -2,15 +2,49 @@
 import * as THREE from "three";
 import { GLTFLoader } from "../build/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "../build/jsm/utils/SkeletonUtils.js";
+import { Capsule } from "../build/jsm/math/Capsule.js";
+import { fitUVs, applySlime } from "./Textures.js";
 
 export class EnemySystem {
-  constructor(scene, camera, spawnPoints = null) {
+  constructor(scene, camera, spawnPoints = null, soundSystem = null) {
     this.scene = scene;
     this.camera = camera;
+    this.soundSystem = soundSystem;
 
     this.enemies = [];
     this.keys = [];
     this.raycastTargets = [];
+
+    // Combate dos inimigos
+    this.attackRange = 14;
+    this.enemyProjectileSpeed = 10;
+    this.enemyProjectileDamage = 1;
+    this.enemyFireRate = 2.0;
+
+    this.projectiles = [];
+
+    this.projectileGeometry = new THREE.SphereGeometry(0.12, 12, 8);
+    fitUVs(this.projectileGeometry, 0.25);
+
+    this.projectileMaterial = new THREE.MeshLambertMaterial({
+      color: 'white',
+      emissive: 0x888888,
+      emissiveIntensity: 0
+    });
+    applySlime(this.projectileMaterial);
+
+
+
+    // Objetos que bloqueiam os projéteis inimigos
+    this.projectileCollisionObjects = [];
+
+    this.projectileRaycaster = new THREE.Raycaster();
+
+    // Será definido pelo sistema de vida do jogador
+    this.onPlayerHit = null;
+
+    // Limite angular para permitir o disparo
+    this.shootAngleTolerance = THREE.MathUtils.degToRad(8);
 
     // Entrega das chaves no altar
     this.altar = null;
@@ -24,12 +58,9 @@ export class EnemySystem {
 
     // Geometria e material compartilhados por todas as chaves
     this.keyGeometry = new THREE.SphereGeometry(0.18, 16, 12);
-    this.keyMaterial = new THREE.MeshPhongMaterial({
-      color: 0x66ffcc,
-      emissive: 0x00ffaa,
-      shininess: 100,
-      specular: 0xffffff,
-    });
+    this.keyColors = [0xe53935, 0x43a047, 0x1e88e5, 0xfdd835];
+    this.carriedColors = [];            // cor de cada chave carregada
+    this.deliveredColors = new Set();   // cores já entregues
 
     this.keysCollected = 0;
     this.pickupDistance = 2.0;
@@ -106,12 +137,9 @@ export class EnemySystem {
       return;
     }
 
-    for (const spawn of this.spawnPoints) {
-      this.createEnemy(
-        spawn.type,
-        new THREE.Vector3(...spawn.position)
-      );
-    }
+    this.spawnPoints.forEach((spawn, i) => {
+      this.createEnemy(spawn.type, new THREE.Vector3(...spawn.position), i);
+    });
 
     this.enemiesSpawned = true; // Marca que os inimigos foram criados
   }
@@ -148,9 +176,332 @@ export class EnemySystem {
     }
   }
 
+  setWorldOctree(worldOctree) {
+    this.worldOctree = worldOctree;
+  }
+
+  getRandomMovementTarget(enemy) {
+    // Escolhe um ponto aleatório dentro de um círculo
+    const angle = Math.random() * Math.PI * 2;
+
+    // A raiz quadrada distribui os pontos uniformemente pela área
+    const distance = Math.sqrt(Math.random()) * enemy.movementRadius;
+
+    return new THREE.Vector3(
+      enemy.movementCenter.x + Math.cos(angle) * distance,
+      enemy.group.position.y,
+      enemy.movementCenter.z + Math.sin(angle) * distance
+    );
+  }
+
+  updateEnemyMovement(enemy, delta, playerPosition) {
+    enemy.movementTimer -= delta;
+
+    // Distância horizontal até o jogador
+    const toPlayer = new THREE.Vector3(
+      playerPosition.x - enemy.group.position.x,
+      0,
+      playerPosition.z - enemy.group.position.z
+    );
+
+    const distanceToPlayer = toPlayer.length();
+
+    // Se o jogador estiver próximo, o inimigo entra em modo de combate
+    if (distanceToPlayer <= enemy.attackRange) {
+      enemy.isAiming = true;
+
+      // Interrompe a patrulha
+      this.rotateEnemyTowards(enemy, toPlayer, delta);
+
+      enemy.shootTimer -= delta;
+
+      // Só dispara quando estiver suficientemente alinhado
+      const forward = new THREE.Vector3(0, 0, 1)
+        .applyQuaternion(enemy.group.quaternion);
+
+      forward.y = 0;
+      forward.normalize();
+
+      const directionToPlayer = toPlayer.clone().normalize();
+
+      const alignment = forward.dot(directionToPlayer);
+
+      if (
+        alignment >= Math.cos(this.shootAngleTolerance) &&
+        enemy.shootTimer <= 0
+      ) {
+        this.shootAtPlayer(enemy, playerPosition);
+        enemy.shootTimer = this.enemyFireRate;
+      }
+
+      return;
+    }
+
+    enemy.isAiming = false;
+
+    // Estado parado
+    if (enemy.movementState === "idle") {
+      if (enemy.movementTimer <= 0) {
+        enemy.movementState = "walking";
+        enemy.movementTimer = enemy.walkDuration;
+        enemy.movementTarget = this.getRandomMovementTarget(enemy);
+      }
+
+      return;
+    }
+
+    // Estado andando
+    if (enemy.movementState === "walking") {
+      const direction = new THREE.Vector3(
+        enemy.movementTarget.x - enemy.group.position.x,
+        0,
+        enemy.movementTarget.z - enemy.group.position.z
+      );
+
+      const distance = direction.length();
+
+      // Chegou ao destino
+      if (distance < 0.2 || enemy.movementTimer <= 0) {
+        enemy.movementState = "idle";
+        enemy.movementTimer = enemy.idleDuration;
+        enemy.movementTarget = null;
+        return;
+      }
+
+      direction.normalize();
+
+      // Vira para a direção em que está andando
+      this.rotateEnemyTowards(enemy, direction, delta);
+
+      const movement = Math.min(
+        enemy.movementSpeed * delta,
+        distance
+      );
+
+      const movementVector = new THREE.Vector3(
+        direction.x * movement,
+        0,
+        direction.z * movement
+      );
+
+      this.moveEnemyWithCollision(enemy, movementVector);
+    }
+  }
+
+  // Cria e dispara um projétil na direção do jogador
+  shootAtPlayer(enemy, playerPosition) {
+    this.soundSystem?.play(
+      enemy.type === "octopus" ? "octopusShooting" : "snailShooting"
+    );
+
+    const projectile = new THREE.Mesh(
+      this.projectileGeometry,
+      this.projectileMaterial
+    );
+
+    this.projectileMaterial.color.set(enemy.lightColor);
+    this.projectileMaterial.emissive.set(enemy.lightColor);
+
+    projectile.castShadow = false;
+
+    // Origem aproximada na altura do corpo do inimigo
+    const origin = enemy.group.position.clone();
+
+    origin.y += enemy.type === "octopus" ? 1.2 : 0.7;
+
+    // Evita que o projétil nasça dentro do próprio inimigo
+    const direction = new THREE.Vector3(
+      playerPosition.x - origin.x,
+      playerPosition.y - origin.y,
+      playerPosition.z - origin.z
+    ).normalize();
+
+    origin.addScaledVector(direction, 0.8);
+
+    projectile.position.copy(origin);
+
+    projectile.userData.velocity = direction.multiplyScalar(
+      this.enemyProjectileSpeed
+    );
+
+    projectile.userData.distanceTraveled = 0;
+
+    this.scene.add(projectile);
+    this.projectiles.push(projectile);
+  }
+
+  // Atualiza os projéteis inimigos
+  updateEnemyProjectiles(delta, playerPosition) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const projectile = this.projectiles[i];
+
+      const oldPosition = projectile.position.clone();
+
+      const movement = projectile.userData.velocity
+        .clone()
+        .multiplyScalar(delta);
+
+      const nextPosition = oldPosition.clone().add(movement);
+
+      const movementDistance = movement.length();
+
+      if (movementDistance > 0) {
+        const direction = movement.clone().normalize();
+
+        // Verifica colisão com paredes e estruturas
+        this.projectileRaycaster.set(oldPosition, direction);
+        this.projectileRaycaster.far = movementDistance;
+
+        const hits = this.projectileRaycaster.intersectObjects(
+          this.projectileCollisionObjects,
+          true
+        );
+
+        if (hits.length > 0) {
+          this.removeEnemyProjectile(i);
+          continue;
+        }
+
+        // Verifica se o projétil passou pelo jogador neste frame
+        const segment = new THREE.Line3(oldPosition, nextPosition);
+        const closestPoint = new THREE.Vector3();
+
+        segment.closestPointToPoint(
+          playerPosition,
+          true,
+          closestPoint
+        );
+
+        const hitDistance = closestPoint.distanceTo(playerPosition);
+
+        if (hitDistance <= 0.7) {
+          this.onPlayerHit?.(this.enemyProjectileDamage, projectile);
+
+          this.removeEnemyProjectile(i);
+          continue;
+        }
+      }
+
+      projectile.position.copy(nextPosition);
+
+      projectile.userData.distanceTraveled += movementDistance;
+
+      if (projectile.userData.distanceTraveled > 40) {
+        this.removeEnemyProjectile(i);
+      }
+    }
+  }
+
+  // Remove um projétil inimigo
+  removeEnemyProjectile(index) {
+    const projectile = this.projectiles[index];
+
+    this.scene.remove(projectile);
+    this.projectiles.splice(index, 1);
+  }
+
+  setProjectileCollisionObjects(castle) {
+    this.projectileCollisionObjects = [
+      ...castle.walls,
+      ...castle.floors,
+      ...castle.ramps
+    ];
+  }
+
+  // Faz o inimigo girar suavemente para uma direção
+  rotateEnemyTowards(enemy, direction, delta) {
+    const horizontalDirection = direction.clone();
+    horizontalDirection.y = 0;
+
+    if (horizontalDirection.lengthSq() < 0.0001) return;
+
+    horizontalDirection.normalize();
+
+    // Considera que o modelo aponta inicialmente para +Z
+    const targetAngle = Math.atan2(
+      horizontalDirection.x,
+      horizontalDirection.z
+    );
+
+    const targetQuaternion = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      targetAngle
+    );
+
+    enemy.group.quaternion.slerp(
+      targetQuaternion,
+      Math.min(enemy.turnSpeed * delta, 1)
+    );
+  }
+
+  moveEnemyWithCollision(enemy, movement) {
+    if (!this.worldOctree) {
+      enemy.group.position.add(movement);
+      return;
+    }
+
+    const capsule = enemy.collisionCapsule;
+
+    const originalPosition = enemy.group.position.clone();
+
+    // Atualiza a cápsula para a posição atual do inimigo
+    const updateCapsule = () => {
+      capsule.start.set(
+        enemy.group.position.x,
+        enemy.group.position.y + enemy.collisionRadius,
+        enemy.group.position.z
+      );
+
+      capsule.end.set(
+        enemy.group.position.x,
+        enemy.group.position.y +
+        enemy.collisionHeight -
+        enemy.collisionRadius,
+        enemy.group.position.z
+      );
+    };
+
+    // Tenta movimentar em um eixo
+    const tryMove = (offset) => {
+      enemy.group.position.add(offset);
+      updateCapsule();
+
+      const result = this.worldOctree.capsuleIntersect(capsule);
+
+      if (result) {
+        // Desfaz o movimento caso exista colisão
+        enemy.group.position.sub(offset);
+        updateCapsule();
+
+        return false;
+      }
+
+      return true;
+    };
+
+    // Primeiro tenta movimentar nos dois eixos
+    enemy.group.position.add(movement);
+    updateCapsule();
+
+    const collision = this.worldOctree.capsuleIntersect(capsule);
+
+    if (!collision) return;
+
+    // Se houver colisão, volta à posição anterior
+    enemy.group.position.copy(originalPosition);
+    updateCapsule();
+
+    // Tenta movimentar separadamente no eixo X
+    tryMove(new THREE.Vector3(movement.x, 0, 0));
+
+    // Depois tenta movimentar no eixo Z
+    tryMove(new THREE.Vector3(0, 0, movement.z));
+  }
+
+
 
   // Cria um inimigo do tipo especificado na posição fornecida
-  createEnemy(type, position) {
+  createEnemy(type, position, keyIndex = 0) {
     const isOctopus = type === "octopus";
 
     if (!this.models[type]) {
@@ -160,6 +511,7 @@ export class EnemySystem {
 
     const enemy = {
       type,
+      keyIndex,
       group: new THREE.Group(),
 
       hp: isOctopus ? 5 : 3,
@@ -182,14 +534,60 @@ export class EnemySystem {
 
       light: null,
       baseLightIntensity: 50,
-      lightColor: isOctopus ? 0x32dfff : 0xff3838,
+      lightColor: isOctopus ? '#800080' : '#77ff00',
 
       healthBar: null,
       healthFill: null,
       healthMaterials: [],
 
+      // Sistema de movimentação
+      movementState: "idle",
+      movementTimer: 2 + Math.random() * 3,
+
+      idleDuration: 2 + Math.random() * 3,
+      walkDuration: 3 + Math.random() * 4,
+
+      movementSpeed: isOctopus ? 2.5 : 1.5,
+
+      movementCenter: position.clone(),
+      movementRadius: 5,
+
+      movementTarget: null,
+
+      // Colisor físico do inimigo
+      collisionRadius: isOctopus ? 1.0 : 0.3,
+      collisionHeight: isOctopus ? 2.0 : 1.2,
+      collisionCapsule: null,
+
+      // Sistema de combate
+      attackRange: this.attackRange,
+      shootTimer: Math.random() * 2,
+      isAiming: false,
+
+      // Rotação suave
+      turnSpeed: 5,
+
+      // Direção atual do inimigo
+      desiredDirection: new THREE.Vector3(0, 0, 1),
+
       fadeTime: 0
     };
+
+    const radius = enemy.collisionRadius;
+
+    enemy.collisionCapsule = new Capsule(
+      new THREE.Vector3(
+        position.x,
+        position.y + radius,
+        position.z
+      ),
+      new THREE.Vector3(
+        position.x,
+        position.y + enemy.collisionHeight - radius,
+        position.z
+      ),
+      radius
+    );
 
     enemy.group.position.copy(position);
 
@@ -222,6 +620,10 @@ export class EnemySystem {
     );
 
     enemy.model = model;
+
+    if (enemy.type === "octopus") {
+      model.rotation.y = THREE.MathUtils.degToRad(-90);
+    }
 
     // Calcula as dimensões originais do modelo
     const box = new THREE.Box3().setFromObject(model);
@@ -464,6 +866,12 @@ export class EnemySystem {
 
     this.updateHealthBar(enemy);
 
+    const soundPrefix = enemy.type === "octopus" ? "octopus" : "snail";
+    const soundName = enemy.hp <= 0
+      ? `${soundPrefix}Death`
+      : `${soundPrefix}Damage`;
+    this.soundSystem?.play(soundName);
+
     console.log(
       `${enemy.type}: ${enemy.hp}/${enemy.maxHp} HP`
     );
@@ -490,7 +898,7 @@ export class EnemySystem {
     }
 
     // Solta uma chave na posição do inimigo
-    this.createKey(enemy.group.position);
+    this.createKey(enemy.group.position, enemy.keyIndex);
   }
 
   // Atalho de teste: derrota todos os inimigos e coleta todas as chaves de uma vez
@@ -513,6 +921,9 @@ export class EnemySystem {
 
     // Garante o total mesmo que algum inimigo nunca tenha sido criado
     this.keysCollected = this.spawnPoints.length - this.deliveredKeys;
+    this.carriedColors = this.spawnPoints
+      .map((_, i) => i)
+      .filter((i) => !this.deliveredColors.has(i));
     this.updateKeyCounter();
   }
 
@@ -530,6 +941,7 @@ export class EnemySystem {
     this.savedState = {
       enemiesSpawned: this.enemiesSpawned,
       keysCollected: this.keysCollected,
+      carriedColors: [...this.carriedColors],
       raycastTargets: [...this.raycastTargets],
       enemies: this.enemies.map((enemy) => ({
         hp: enemy.hp,
@@ -574,6 +986,7 @@ export class EnemySystem {
     });
 
     this.keysCollected = state.keysCollected;
+    this.carriedColors = [...state.carriedColors];
 
     for (let i = 0; i < this.enemies.length; i++) {
       const enemy = this.enemies[i];
@@ -615,15 +1028,20 @@ export class EnemySystem {
   }
 
   // Sistema de chaves
-  buildKey() {
+  buildKey(colorIndex = 0) {
+    const color = this.keyColors[colorIndex];
     const group = new THREE.Group();
-    group.add(new THREE.Mesh(this.keyGeometry, this.keyMaterial));
-    group.add(new THREE.PointLight(0x00ffaa, 1.5, 4));
+    group.add(new THREE.Mesh(
+      this.keyGeometry,
+      new THREE.MeshPhongMaterial({ color, emissive: color, shininess: 100, specular: 0xffffff }),
+    ));
+    group.add(new THREE.PointLight(color, 1.5, 4));
+    group.userData.colorIndex = colorIndex;
     return group;
   }
 
-  createKey(position) {
-    const group = this.buildKey();
+  createKey(position, colorIndex = 0) {
+    const group = this.buildKey(colorIndex);
     group.position.copy(position);
     group.position.y += 0.5;
     this.scene.add(group);
@@ -667,12 +1085,14 @@ export class EnemySystem {
     if (!key || key.collected) return;
 
     key.collected = true;
+    this.soundSystem?.play("playerGrabbingKey");
 
     this.scene.remove(key.group);
 
     this.keys.splice(index, 1);
 
     this.keysCollected++;
+    this.carriedColors.push(key.group.userData.colorIndex);
 
     this.updateKeyCounter();
 
@@ -694,12 +1114,11 @@ export class EnemySystem {
       this.keysCollected > 0 ? "flex" : "none";
   }
 
-  // Define onde fica o altar: center (Vector3) e pedestals (topo de cada pedestal, em coordenadas de mundo)
-  setAltar({ center, pedestals, deliverDistance = 7 }) {
+  setAltar({ center, pedestals, colors, deliverDistance = 3.5 }) {
+    if (colors) this.keyColors = colors;
     this.altar = { center, pedestals, deliverDistance };
   }
 
-  // Entrega uma chave por vez quando o jogador, carregando chaves, chega perto do altar
   updateAltar(delta, playerPosition) {
     this.updateAltarKeys(delta);
 
@@ -708,16 +1127,26 @@ export class EnemySystem {
     this.depositTimer = Math.max(0, this.depositTimer - delta);
     if (this.depositTimer > 0) return;
 
-    const { center, pedestals, deliverDistance } = this.altar;
-    if (this.deliveredKeys >= pedestals.length) return;
-    if (playerPosition.distanceTo(center) > deliverDistance) return;
+    const { pedestals, deliverDistance } = this.altar;
 
-    this.depositKey(playerPosition, pedestals[this.deliveredKeys]);
-    this.depositTimer = 0.5; // intervalo entre chaves, para saírem em sequência
+    // Acha uma chave carregada cujo pedestal (de mesma cor) esteja perto
+    const i = this.carriedColors.findIndex((c) => {
+      const top = pedestals[c];
+      return top && !this.deliveredColors.has(c) &&
+        Math.hypot(playerPosition.x - top.x, playerPosition.z - top.z) <= deliverDistance;
+    });
+    if (i === -1) return;
+
+    const color = this.carriedColors.splice(i, 1)[0];
+    this.deliveredColors.add(color);
+    this.depositKey(playerPosition, pedestals[color], color);
+    this.depositTimer = 0.5;
   }
 
-  depositKey(from, pedestalTop) {
-    const group = this.buildKey();
+  depositKey(from, pedestalTop, colorIndex) {
+    this.soundSystem?.play("keyPlaced");
+
+    const group = this.buildKey(colorIndex);
     const start = from.clone();
     start.y -= 0.5; // sai da altura do peito, não dos olhos
     group.position.copy(start);
@@ -774,13 +1203,19 @@ export class EnemySystem {
         if (enemy.removed) continue;
 
         // Mantém a barra de vida voltada para a câmera
-        enemy.healthBar.quaternion.copy(
-          viewCamera.quaternion
-        );
+        const inverseEnemyRotation = enemy.group.quaternion.clone().invert();
+        enemy.healthBar.quaternion
+          .copy(inverseEnemyRotation)
+          .multiply(viewCamera.quaternion);
 
         // Atualiza as animações enquanto o inimigo está vivo
         if (!enemy.dead && enemy.mixer) {
           enemy.mixer.update(delta);
+        }
+
+        // Atualiza a movimentação do inimigo
+        if (!enemy.dead) {
+          this.updateEnemyMovement(enemy, delta, playerPosition);
         }
 
         // Fade gradual do inimigo morto
@@ -825,6 +1260,7 @@ export class EnemySystem {
             Math.sin(enemy.elapsed * 2) * enemy.floatHeight;
         }
       }
+      this.updateEnemyProjectiles(delta, playerPosition);
     }
 
     // Verifica a coleta das chaves
